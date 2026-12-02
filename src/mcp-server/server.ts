@@ -20,6 +20,23 @@ import {
   MCPToolAnnotationFilter,
   registerDynamicTools,
 } from "./tools.js";
+import { tool$aiVideoAnalysisCreateAIVideoAnalysisJob } from "./tools/aiVideoAnalysisCreateAIVideoAnalysisJob.js";
+import { tool$aiVideoAnalysisGetAIVideoAnalysisJobStatus } from "./tools/aiVideoAnalysisGetAIVideoAnalysisJobStatus.js";
+import { tool$analysisAnalyzeAiVisionGeneral } from "./tools/analysisAnalyzeAiVisionGeneral.js";
+import { tool$analysisAnalyzeAiVisionModeration } from "./tools/analysisAnalyzeAiVisionModeration.js";
+import { tool$analysisAnalyzeAiVisionTagging } from "./tools/analysisAnalyzeAiVisionTagging.js";
+import { tool$analysisAnalyzeCaptioning } from "./tools/analysisAnalyzeCaptioning.js";
+import { tool$analysisAnalyzeCldFashion } from "./tools/analysisAnalyzeCldFashion.js";
+import { tool$analysisAnalyzeCldText } from "./tools/analysisAnalyzeCldText.js";
+import { tool$analysisAnalyzeCoco } from "./tools/analysisAnalyzeCoco.js";
+import { tool$analysisAnalyzeGoogleLogoDetection } from "./tools/analysisAnalyzeGoogleLogoDetection.js";
+import { tool$analysisAnalyzeGoogleTagging } from "./tools/analysisAnalyzeGoogleTagging.js";
+import { tool$analysisAnalyzeHumanAnatomy } from "./tools/analysisAnalyzeHumanAnatomy.js";
+import { tool$analysisAnalyzeImageQuality } from "./tools/analysisAnalyzeImageQuality.js";
+import { tool$analysisAnalyzeLvis } from "./tools/analysisAnalyzeLvis.js";
+import { tool$analysisAnalyzeShopClassifier } from "./tools/analysisAnalyzeShopClassifier.js";
+import { tool$analysisAnalyzeUnidet } from "./tools/analysisAnalyzeUnidet.js";
+import { tool$analysisAnalyzeWatermarkDetection } from "./tools/analysisAnalyzeWatermarkDetection.js";
 import { tool$assetMetadataUpdateAssetsContext } from "./tools/assetMetadataUpdateAssetsContext.js";
 import { tool$assetMetadataUpdateAssetsMetadata } from "./tools/assetMetadataUpdateAssetsMetadata.js";
 import { tool$assetMetadataUpdateAssetsTags } from "./tools/assetMetadataUpdateAssetsTags.js";
@@ -60,6 +77,22 @@ import { tool$imageToVideoPromptsDeleteImageToVideoPrompt } from "./tools/imageT
 import { tool$imageToVideoPromptsGetImageToVideoPrompt } from "./tools/imageToVideoPromptsGetImageToVideoPrompt.js";
 import { tool$imageToVideoPromptsGetImageToVideoPrompts } from "./tools/imageToVideoPromptsGetImageToVideoPrompts.js";
 import { tool$imageToVideoPromptsUpdateImageToVideoPrompt } from "./tools/imageToVideoPromptsUpdateImageToVideoPrompt.js";
+import { tool$liveStreamActivateLiveStream } from "./tools/liveStreamActivateLiveStream.js";
+import { tool$liveStreamCreateLiveStream } from "./tools/liveStreamCreateLiveStream.js";
+import { tool$liveStreamCreateLiveStreamOutput } from "./tools/liveStreamCreateLiveStreamOutput.js";
+import { tool$liveStreamDeleteLiveStream } from "./tools/liveStreamDeleteLiveStream.js";
+import { tool$liveStreamDeleteLiveStreamOutput } from "./tools/liveStreamDeleteLiveStreamOutput.js";
+import { tool$liveStreamGetLiveStream } from "./tools/liveStreamGetLiveStream.js";
+import { tool$liveStreamGetLiveStreamAnalyticsMetrics } from "./tools/liveStreamGetLiveStreamAnalyticsMetrics.js";
+import { tool$liveStreamGetLiveStreamAnalyticsTimeSeries } from "./tools/liveStreamGetLiveStreamAnalyticsTimeSeries.js";
+import { tool$liveStreamGetLiveStreamHealth } from "./tools/liveStreamGetLiveStreamHealth.js";
+import { tool$liveStreamGetLiveStreamOutput } from "./tools/liveStreamGetLiveStreamOutput.js";
+import { tool$liveStreamGetLiveStreamOutputs } from "./tools/liveStreamGetLiveStreamOutputs.js";
+import { tool$liveStreamGetLiveStreams } from "./tools/liveStreamGetLiveStreams.js";
+import { tool$liveStreamGetLiveStreamStats } from "./tools/liveStreamGetLiveStreamStats.js";
+import { tool$liveStreamIdleLiveStream } from "./tools/liveStreamIdleLiveStream.js";
+import { tool$liveStreamUpdateLiveStream } from "./tools/liveStreamUpdateLiveStream.js";
+import { tool$liveStreamUpdateLiveStreamOutput } from "./tools/liveStreamUpdateLiveStreamOutput.js";
 import { tool$metadataFieldsCreateMetadataField } from "./tools/metadataFieldsCreateMetadataField.js";
 import { tool$metadataFieldsDeleteMetadataField } from "./tools/metadataFieldsDeleteMetadataField.js";
 import { tool$metadataFieldsDeleteMetadataFieldDatasource } from "./tools/metadataFieldsDeleteMetadataFieldDatasource.js";
@@ -78,6 +111,7 @@ import { tool$streamingProfilesDeleteStreamingProfile } from "./tools/streamingP
 import { tool$streamingProfilesGetStreamingProfile } from "./tools/streamingProfilesGetStreamingProfile.js";
 import { tool$streamingProfilesGetStreamingProfiles } from "./tools/streamingProfilesGetStreamingProfiles.js";
 import { tool$streamingProfilesUpdateStreamingProfile } from "./tools/streamingProfilesUpdateStreamingProfile.js";
+import { tool$tasksGetAnalysisTaskStatus } from "./tools/tasksGetAnalysisTaskStatus.js";
 import { tool$tasksGetGenerationTaskStatus } from "./tools/tasksGetGenerationTaskStatus.js";
 import { tool$transformationsCreateTransformation } from "./tools/transformationsCreateTransformation.js";
 import { tool$transformationsDeleteTransformation } from "./tools/transformationsDeleteTransformation.js";
@@ -100,6 +134,14 @@ import { tool$uploadPresetsListUploadPresets } from "./tools/uploadPresetsListUp
 import { tool$uploadPresetsUpdateUploadPreset } from "./tools/uploadPresetsUpdateUploadPreset.js";
 import { tool$uploadUpload } from "./tools/uploadUpload.js";
 import { tool$usageGetUsage } from "./tools/usageGetUsage.js";
+import { tool$videoCanvasCreateVideoCanvasApplet } from "./tools/videoCanvasCreateVideoCanvasApplet.js";
+import { tool$videoCanvasDeleteVideoCanvasApplet } from "./tools/videoCanvasDeleteVideoCanvasApplet.js";
+import { tool$videoCanvasGetVideoCanvasApplet } from "./tools/videoCanvasGetVideoCanvasApplet.js";
+import { tool$videoCanvasListVideoCanvasApplets } from "./tools/videoCanvasListVideoCanvasApplets.js";
+import { tool$videoCanvasUpdateVideoCanvasApplet } from "./tools/videoCanvasUpdateVideoCanvasApplet.js";
+import { tool$videoElementsDeleteVideoElement } from "./tools/videoElementsDeleteVideoElement.js";
+import { tool$videoElementsGetVideoElements } from "./tools/videoElementsGetVideoElements.js";
+import { tool$videoElementsUploadVideoElement } from "./tools/videoElementsUploadVideoElement.js";
 import { tool$videoGenerateCreateVideoGenerateJob } from "./tools/videoGenerateCreateVideoGenerateJob.js";
 import { tool$videoGenerateGetVideoGenerateJobStatus } from "./tools/videoGenerateGetVideoGenerateJobStatus.js";
 
@@ -119,7 +161,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Cloudinary",
-    version: "0.1.7",
+    version: "0.1.8",
   });
 
   const getClient = deps.getSDK || (() =>
@@ -229,6 +271,28 @@ export function createMCPServer(deps: {
   tool(tool$generationGenerateImage);
   tool(tool$generationGenerateImageFromImages);
   tool(tool$tasksGetGenerationTaskStatus);
+  tool(tool$tasksGetAnalysisTaskStatus);
+  tool(tool$videoCanvasListVideoCanvasApplets);
+  tool(tool$videoCanvasCreateVideoCanvasApplet);
+  tool(tool$videoCanvasGetVideoCanvasApplet);
+  tool(tool$videoCanvasUpdateVideoCanvasApplet);
+  tool(tool$videoCanvasDeleteVideoCanvasApplet);
+  tool(tool$liveStreamGetLiveStreams);
+  tool(tool$liveStreamCreateLiveStream);
+  tool(tool$liveStreamGetLiveStream);
+  tool(tool$liveStreamUpdateLiveStream);
+  tool(tool$liveStreamDeleteLiveStream);
+  tool(tool$liveStreamActivateLiveStream);
+  tool(tool$liveStreamIdleLiveStream);
+  tool(tool$liveStreamGetLiveStreamOutputs);
+  tool(tool$liveStreamCreateLiveStreamOutput);
+  tool(tool$liveStreamGetLiveStreamOutput);
+  tool(tool$liveStreamUpdateLiveStreamOutput);
+  tool(tool$liveStreamDeleteLiveStreamOutput);
+  tool(tool$liveStreamGetLiveStreamStats);
+  tool(tool$liveStreamGetLiveStreamHealth);
+  tool(tool$liveStreamGetLiveStreamAnalyticsMetrics);
+  tool(tool$liveStreamGetLiveStreamAnalyticsTimeSeries);
   tool(tool$videoGenerateCreateVideoGenerateJob);
   tool(tool$videoGenerateGetVideoGenerateJobStatus);
   tool(tool$imageToVideoPromptsGetImageToVideoPrompts);
@@ -236,6 +300,11 @@ export function createMCPServer(deps: {
   tool(tool$imageToVideoPromptsGetImageToVideoPrompt);
   tool(tool$imageToVideoPromptsUpdateImageToVideoPrompt);
   tool(tool$imageToVideoPromptsDeleteImageToVideoPrompt);
+  tool(tool$aiVideoAnalysisCreateAIVideoAnalysisJob);
+  tool(tool$aiVideoAnalysisGetAIVideoAnalysisJobStatus);
+  tool(tool$videoElementsGetVideoElements);
+  tool(tool$videoElementsUploadVideoElement);
+  tool(tool$videoElementsDeleteVideoElement);
   tool(tool$collectionsListCollections);
   tool(tool$collectionsCreateCollection);
   tool(tool$collectionsGetCollection);
@@ -249,6 +318,21 @@ export function createMCPServer(deps: {
   tool(tool$collectionsGetCollectionPublicPage);
   tool(tool$collectionsUpdateCollectionPublicPage);
   tool(tool$collectionsDeleteCollectionPublicPage);
+  tool(tool$analysisAnalyzeAiVisionGeneral);
+  tool(tool$analysisAnalyzeAiVisionModeration);
+  tool(tool$analysisAnalyzeAiVisionTagging);
+  tool(tool$analysisAnalyzeCaptioning);
+  tool(tool$analysisAnalyzeCldFashion);
+  tool(tool$analysisAnalyzeCldText);
+  tool(tool$analysisAnalyzeCoco);
+  tool(tool$analysisAnalyzeGoogleLogoDetection);
+  tool(tool$analysisAnalyzeGoogleTagging);
+  tool(tool$analysisAnalyzeHumanAnatomy);
+  tool(tool$analysisAnalyzeImageQuality);
+  tool(tool$analysisAnalyzeLvis);
+  tool(tool$analysisAnalyzeShopClassifier);
+  tool(tool$analysisAnalyzeUnidet);
+  tool(tool$analysisAnalyzeWatermarkDetection);
 
   if (deps.dynamic) {
     registerDynamicTools(deps.logger, server, getClient, toolMap, scopes);

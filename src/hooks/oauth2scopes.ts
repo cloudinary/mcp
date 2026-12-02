@@ -21,4 +21,16 @@ export type OAuth2Scope =
   /**
    * Generate media
    */
-  | "media_generation";
+  | "media_generation"
+  /**
+   * Use Video APIs
+   */
+  | "video"
+  /**
+   * Analyze media
+   */
+  | "media_analysis"
+  /**
+   * Query status of analysis tasks
+   */
+  | "query_analysis_tasks";

@@ -249,6 +249,94 @@ export const toolNames: Array<{ name: string; description: string }>= [
     "description": "Check the status and result of a generation task\n\nCheck on an image generation running in the background: whether it is\npending, processing, completed or failed, and, once it has completed,\nthe generated images with their URLs, size and format.\n"
   },
   {
+    "name": "tasks-get-status",
+    "description": "Get analysis task status\n\nGet the status of an analysis task."
+  },
+  {
+    "name": "list-canvas-applets",
+    "description": "List applets\n\nReturns the account's saved Video Canvas applets as summaries, without their inputs, blocks, connections, or outputs."
+  },
+  {
+    "name": "create-canvas-applet",
+    "description": "Create an applet\n\nCreates an applet from its content (inputs, blocks, connections, and outputs). Cloudinary compiles the action blocks to validate them and returns the stored applet. For a derived applet, the compiled blocks are also saved as a named transformation."
+  },
+  {
+    "name": "get-canvas-applet",
+    "description": "Get an applet\n\nReturns a single applet with its full content, including its inputs, blocks, connections, and outputs."
+  },
+  {
+    "name": "replace-canvas-applet",
+    "description": "Replace an applet's content\n\nReplaces the full content of an existing applet and recompiles its action blocks to validate them. For a derived applet, its backing named transformation is also updated."
+  },
+  {
+    "name": "delete-canvas-applet",
+    "description": "Delete an applet\n\nDeletes an applet and its stored content. For a derived applet, the named transformation that backs it isn't deleted, so delivery URLs and SDK calls that reference it keep working. To stop delivering the transformation, delete the named transformation separately."
+  },
+  {
+    "name": "list-live-streams",
+    "description": "Get a list of live streams"
+  },
+  {
+    "name": "create-live-stream",
+    "description": "Create a new live stream"
+  },
+  {
+    "name": "get-live-stream",
+    "description": "Get a single live stream"
+  },
+  {
+    "name": "update-live-stream",
+    "description": "Update a live stream"
+  },
+  {
+    "name": "delete-live-stream",
+    "description": "Delete a live stream"
+  },
+  {
+    "name": "activate-live-stream",
+    "description": "Manually activate a live stream"
+  },
+  {
+    "name": "idle-live-stream",
+    "description": "Manually idle a live stream"
+  },
+  {
+    "name": "list-live-stream-outputs",
+    "description": "Get a list of live stream outputs"
+  },
+  {
+    "name": "create-live-stream-output",
+    "description": "Create a new live stream output"
+  },
+  {
+    "name": "get-live-stream-output",
+    "description": "Get a single live stream output"
+  },
+  {
+    "name": "update-live-stream-output",
+    "description": "Update a live stream output"
+  },
+  {
+    "name": "delete-live-stream-output",
+    "description": "Delete a live stream output"
+  },
+  {
+    "name": "get-live-stream-stats",
+    "description": "Get live stream input stats\n\nReturns the input stats collected for a live stream during a time range, such as the incoming video and audio bitrates, the resolution and codecs declared by the streaming software, and the number of dropped frames. Stats are kept for 30 days. Returns an empty list when no stats were collected in the time range, for example when the stream wasn't receiving input."
+  },
+  {
+    "name": "get-live-stream-health",
+    "description": "Get live stream health\n\nAssesses the health of a live stream's input from the stats collected during a time range. The assessment compares the incoming video and audio bitrates to the bitrates expected for the stream's resolution, frame rate, and codecs, and also takes into account the ratio of incoming to outgoing bitrate and the number of dropped frames. By default, it covers the last 15 seconds, so you can poll it to monitor a stream while it runs."
+  },
+  {
+    "name": "get-live-stream-viewer-metrics",
+    "description": "Get live stream viewer metrics\n\nReturns viewer metrics for the latest session of a live stream: how many people are watching now, how many watched in total, and the average watch time. A session runs from when the stream is activated until it goes idle.\n\nViewer data is reported by the Cloudinary Video Player, which sends an event when a viewer starts and stops watching the stream, unless the player's `cloudinaryAnalytics` option is set to `false`. Viewers who watch the stream in other players aren't counted.\n"
+  },
+  {
+    "name": "get-live-stream-viewer-time-series",
+    "description": "Get live stream viewer metrics over time\n\nReturns one viewer metric for the latest session of a live stream as a time series, with a data point every five seconds from `from` to `to`. Use it to chart how the audience changed during the session. Viewer data comes from the Cloudinary Video Player, as described for the viewer metrics endpoint."
+  },
+  {
     "name": "generate-video-from-image",
     "description": "Create a video generation job\n\nSubmits an image and prompt for video generation and returns a job you can poll for the result."
   },
@@ -275,6 +363,26 @@ export const toolNames: Array<{ name: string; description: string }>= [
   {
     "name": "delete-image-to-video-prompt",
     "description": "Delete an image to video prompt\n\nPermanently deletes a saved prompt by its ID."
+  },
+  {
+    "name": "analyze-video",
+    "description": "Create an AI Video Analysis job\n\nSubmits a stored video asset for visual analysis and returns a job you can poll for the result."
+  },
+  {
+    "name": "get-video-analysis-job",
+    "description": "Poll an AI Video Analysis job\n\nReturns the current status of an analysis job. When the status is `completed`, the response includes the generated visual transcript file's asset details and delivery URL."
+  },
+  {
+    "name": "list-video-elements",
+    "description": "List a video's elements\n\nReturns the elements of the given type that are attached to a video, such as its custom poster or its transcript files. Each element is a separate asset related to the video. Results are paginated; when `next_cursor` is returned, pass it as `cursor` to get the next page."
+  },
+  {
+    "name": "upload-video-element",
+    "description": "Upload a video element\n\nUploads a file as a video element and attaches it to the video whose asset ID you pass as `videoAssetId` in the path. The element is stored as its own asset, in the same asset folder as the video, with a public ID based on the video's public ID.\n\nHow to send the file depends on the element type:\n- `poster`: send the image as `file` in a `multipart/form-data` request, or send `{\"url\": \"<image URL>\"}` as `application/json` to upload it from a URL. The poster's public ID is `<video public ID>_poster`.\n- `transcript`: send a `.srt`, `.vtt`, or `.transcript` file as `file` in a `multipart/form-data` request. Cloudinary converts it to its `.transcript` format. To upload a translation, also send `language_code`. The public ID is `<video public ID>.<language_code>.transcript`, or `<video public ID>.transcript` without a language code.\n- `visual_transcript`: send a `.srt`, `.vtt`, or `.transcript` file as `file` in a `multipart/form-data` request. Cloudinary converts it to its `.transcript` format. The public ID is `<video public ID>.visual.transcript`.\n\nFiles can be up to 30 MB. Chapters can't be uploaded.\n"
+  },
+  {
+    "name": "delete-video-elements",
+    "description": "Delete video elements\n\nDeletes elements of the given type from a video. By default, deletes all of the video's elements of that type, for example every transcript including translations. To delete a single element, pass its `assetId`. The element assets are deleted, not just detached from the video. The response confirms the request but doesn't list the deleted elements, so to check what's left, list the video's elements."
   },
   {
     "name": "list-collections",
@@ -327,6 +435,66 @@ export const toolNames: Array<{ name: string; description: string }>= [
   {
     "name": "unpublish-collection-public-page",
     "description": "Unpublish a collection's public page\n\nDeletes a collection's public page so it's no longer shareable. The collection and its assets aren't changed or deleted.\n"
+  },
+  {
+    "name": "analyze-ai-vision-general",
+    "description": "Analyze - AI Vision General\n\nThe General mode serves a wide array of applications by providing detailed answers to diverse questions about an image. Users can inquire about any aspect of an image, such as identifying objects, understanding scenes, or interpreting text within the image."
+  },
+  {
+    "name": "analyze-ai-vision-moderation",
+    "description": "Analyze - AI Vision Moderation\n\nThe Moderation mode accepts multiple questions about an image, to which the response provides concise answers of \"yes,\" \"no,\" or \"unknown.\" This functionality allows for a nuanced evaluation of whether the image adheres to specific content policies, creative specs, or aesthetic criteria."
+  },
+  {
+    "name": "analyze-ai-vision-tagging",
+    "description": "Analyze - AI Vision Tagging\n\nThe Tagging mode accepts a list of tag names along with their corresponding descriptions. If the image matches the description, which may encompass various elements, it will be appropriately tagged. This approach enables customers to align with their own brand taxonomy, offering a dynamic, flexible, and open method for image classification."
+  },
+  {
+    "name": "analyze-captioning",
+    "description": "Analyze - Captioning\n\nProvides a caption for an image."
+  },
+  {
+    "name": "analyze-cld-fashion",
+    "description": "Analyze - Cld-Fashion\n\nAnalyze an image using the [Cld-Fashion](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#ai_based_image_captioning) content-aware detection model. Cloudinary's fashion model is specifically dedicated to items of clothing. The response includes attributes of the clothing identified, for example whether the garment contains pockets, its material and the fastenings used."
+  },
+  {
+    "name": "analyze-cld-text",
+    "description": "Analyze - Cld-Text\n\nAnalyze an image using the [Cld-Text](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#ai_based_image_captioning) content-aware detection model. Cloudinary's text model tells you if your image includes text, and where it's located. Used with image tagging, you can then search for images that contain blocks of text. Used with object-aware cropping, you can choose to keep only the text part, or specify a crop that avoids the text."
+  },
+  {
+    "name": "analyze-coco",
+    "description": "Analyze - Coco\n\nAnalyze an image using the [Coco](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#ai_based_image_captioning) content-aware detection model. The [Common Objects in Context](https://cocodataset.org/) model contains just 80 common objects."
+  },
+  {
+    "name": "analyze-google-logo-detection",
+    "description": "Analyze - Google Logo Detection\n\nDetects popular product logos within an image."
+  },
+  {
+    "name": "analyze-google-tagging",
+    "description": "Analyze - Google Tagging\n\nProvides tags for an image using Google's tagging service."
+  },
+  {
+    "name": "analyze-human-anatomy",
+    "description": "Analyze - Human Anatomy\n\nAnalyze an image using the [Human Anatomy](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#ai_based_image_captioning) content-aware detection model. Cloudinary's human anatomy model identifies parts of the human body in an image. It works best when the majority of a human body is detected in the image."
+  },
+  {
+    "name": "analyze-image-quality",
+    "description": "Analyze - Image Quality Analysis\n\nAnalyze an image using the [Image Quality Analysis](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#image_quality_analysis) model."
+  },
+  {
+    "name": "analyze-lvis",
+    "description": "Analyze - Lvis\n\nAnalyze an image using the [Lvis](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#ai_based_image_captioning) content-aware detection model. The [Large Vocabulary Instance Segmentation](https://www.lvisdataset.org/) model contains thousands of general objects."
+  },
+  {
+    "name": "analyze-shop-classifier",
+    "description": "Analyze - Shop Classifier\n\nAnalyze an image using the [Shop Classifier](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#ai_based_image_captioning) content-aware detection model. Cloudinary's shop classifier model detects if the image is a product image taken in a studio, or if it's a natural image."
+  },
+  {
+    "name": "analyze-unidet",
+    "description": "Analyze - Unidet\n\nAnalyze an image using the [Unidet](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#ai_based_image_captioning) content-aware detection model. The [UniDet](https://github.com/xingyizhou/UniDet) model is a unified model, combining a number of object models, including [Objects365](https://www.objects365.org/overview.html), which focuses on diverse objects in the wild."
+  },
+  {
+    "name": "analyze-watermark-detection",
+    "description": "Analyze - Watermark Detection\n\nAnalyze an image using the [Watermark Detection](https://cloudinary.com/documentation/cloudinary_ai_content_analysis_addon#watermark_detection) detection model."
   },
   {
     "name": "get-tx-reference",
