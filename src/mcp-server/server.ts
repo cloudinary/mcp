@@ -55,6 +55,11 @@ import { tool$foldersSearchFolders } from "./tools/foldersSearchFolders.js";
 import { tool$foldersUpdateFolder } from "./tools/foldersUpdateFolder.js";
 import { tool$generationGenerateImage } from "./tools/generationGenerateImage.js";
 import { tool$generationGenerateImageFromImages } from "./tools/generationGenerateImageFromImages.js";
+import { tool$imageToVideoPromptsCreateImageToVideoPrompt } from "./tools/imageToVideoPromptsCreateImageToVideoPrompt.js";
+import { tool$imageToVideoPromptsDeleteImageToVideoPrompt } from "./tools/imageToVideoPromptsDeleteImageToVideoPrompt.js";
+import { tool$imageToVideoPromptsGetImageToVideoPrompt } from "./tools/imageToVideoPromptsGetImageToVideoPrompt.js";
+import { tool$imageToVideoPromptsGetImageToVideoPrompts } from "./tools/imageToVideoPromptsGetImageToVideoPrompts.js";
+import { tool$imageToVideoPromptsUpdateImageToVideoPrompt } from "./tools/imageToVideoPromptsUpdateImageToVideoPrompt.js";
 import { tool$metadataFieldsCreateMetadataField } from "./tools/metadataFieldsCreateMetadataField.js";
 import { tool$metadataFieldsDeleteMetadataField } from "./tools/metadataFieldsDeleteMetadataField.js";
 import { tool$metadataFieldsDeleteMetadataFieldDatasource } from "./tools/metadataFieldsDeleteMetadataFieldDatasource.js";
@@ -114,7 +119,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Cloudinary",
-    version: "0.1.6",
+    version: "0.1.7",
   });
 
   const getClient = deps.getSDK || (() =>
@@ -226,6 +231,11 @@ export function createMCPServer(deps: {
   tool(tool$tasksGetGenerationTaskStatus);
   tool(tool$videoGenerateCreateVideoGenerateJob);
   tool(tool$videoGenerateGetVideoGenerateJobStatus);
+  tool(tool$imageToVideoPromptsGetImageToVideoPrompts);
+  tool(tool$imageToVideoPromptsCreateImageToVideoPrompt);
+  tool(tool$imageToVideoPromptsGetImageToVideoPrompt);
+  tool(tool$imageToVideoPromptsUpdateImageToVideoPrompt);
+  tool(tool$imageToVideoPromptsDeleteImageToVideoPrompt);
   tool(tool$collectionsListCollections);
   tool(tool$collectionsCreateCollection);
   tool(tool$collectionsGetCollection);

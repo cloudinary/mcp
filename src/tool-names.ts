@@ -257,6 +257,26 @@ export const toolNames: Array<{ name: string; description: string }>= [
     "description": "Poll a video generation job\n\nReturns the current status of a generation job. When the status is `completed`, the response includes the generated video's asset details and delivery URL."
   },
   {
+    "name": "list-image-to-video-prompts",
+    "description": "Get a list of image to video prompts\n\nReturns all saved image-to-video prompts for your product environment."
+  },
+  {
+    "name": "create-image-to-video-prompt",
+    "description": "Create an image to video prompt\n\nSaves a reusable prompt with a display name so you can apply it to future generations."
+  },
+  {
+    "name": "get-image-to-video-prompt",
+    "description": "Get an image to video prompt\n\nReturns a single saved prompt by its ID."
+  },
+  {
+    "name": "update-image-to-video-prompt",
+    "description": "Update an image to video prompt\n\nUpdates the display name and/or prompt text of a saved prompt."
+  },
+  {
+    "name": "delete-image-to-video-prompt",
+    "description": "Delete an image to video prompt\n\nPermanently deletes a saved prompt by its ID."
+  },
+  {
     "name": "list-collections",
     "description": "List collections\n\nReturns the collections the caller may read, most-recently-updated first by default (`updated_at desc`). Results are paginated: pass the returned `next_cursor` back to fetch the next page.\n"
   },
