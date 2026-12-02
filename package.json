@@ -1,6 +1,6 @@
 {
   "name": "@cloudinary/mcp",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "author": "Cloudinary",
   "type": "module",
   "sideEffects": false,
