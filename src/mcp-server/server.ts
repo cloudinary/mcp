@@ -114,7 +114,7 @@ export function createMCPServer(deps: {
 }) {
   const server = new McpServer({
     name: "Cloudinary",
-    version: "0.1.3",
+    version: "0.1.4",
   });
 
   const getClient = deps.getSDK || (() =>
