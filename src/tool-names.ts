@@ -1,0 +1,311 @@
+// Auto-generated at build time
+export const toolNames: Array<{ name: string; description: string }>= [
+  {
+    "name": "upload-asset",
+    "description": "Uploads media assets (images, videos, raw files) to your Cloudinary product environment\n\nUploads media assets (images, videos, raw files) to your Cloudinary product environment. The file is securely stored\nin the cloud with backup and revision history. Cloudinary automatically analyzes and saves important data about each\nasset, such as format, size, resolution, and prominent colors, which is indexed to enable searching on those attributes.\n\nSupports uploading from:\n- Local file paths (SDKs/MCP server only). For MCP server path MUST start with file://\n- Remote HTTP/HTTPS URLs\n- Base64 Data URIs (max ~60 MB)\n- Private storage buckets (S3 or Google Storage)\n- FTP addresses\n\nThe uploaded asset is immediately available for transformation and delivery upon successful upload.\n\nTransform media files using transformation syntax in delivery URLs, which creates derived files accessible immediately without re-uploading the original.\n"
+  },
+  {
+    "name": "asset-rename",
+    "description": "Updates an existing asset's identifier (public ID) and optionally other metadata in your Cloudinary account"
+  },
+  {
+    "name": "generate-archive",
+    "description": "Creates an archive (ZIP or TGZ file) that contains a set of assets from your product environment.\n\nCreates a downloadable ZIP or other archive format containing the specified resources."
+  },
+  {
+    "name": "download-asset-backup",
+    "description": "Download a backup copy of an asset"
+  },
+  {
+    "name": "delete-asset",
+    "description": "Delete asset by asset ID\n\nDeletes an asset using its immutable asset ID.\n"
+  },
+  {
+    "name": "list-images",
+    "description": "Get image assets\n\nRetrieves a list of image assets. Results can be filtered by various criteria like tags, prefix, or specific public IDs.\n"
+  },
+  {
+    "name": "list-videos",
+    "description": "Get video assets\n\nRetrieves a list of video assets. Results can be filtered by various criteria like tags, prefix, or specific public IDs.\n"
+  },
+  {
+    "name": "list-files",
+    "description": "Get raw assets\n\nRetrieves a list of raw assets. Results can be filtered by various criteria like tags, prefix, or specific public IDs.\n"
+  },
+  {
+    "name": "get-asset-details",
+    "description": "Get resource by asset ID\n\nReturns the details of a single resource specified by its asset ID."
+  },
+  {
+    "name": "asset-update",
+    "description": "Updates an existing asset's metadata, tags, and other attributes using its asset ID\n\nUpdates one or more attributes of a specified resource (asset) by its asset ID. This enables you to update details of an asset by its unique and immutable identifier, regardless of public ID, display name, asset folder, resource type or delivery type. Note that you can also update attributes of an existing asset using the explicit API endpoint.\n"
+  },
+  {
+    "name": "list-tags",
+    "description": "Retrieves a list of tags currently applied to assets in your Cloudinary account\n\nRetrieves a comprehensive list of all tags that exist in your product environment for assets of the specified type.\n\n[Cloudinary Admin API documentation](https://cloudinary.com/documentation/admin_api)\n"
+  },
+  {
+    "name": "delete-derived-assets",
+    "description": "Delete derived resources\n\nDeletes derived resources by derived resource ID"
+  },
+  {
+    "name": "manage-asset-tags",
+    "description": "Adds, removes, or replaces tags on multiple assets\n\nApplies a tag command to the given assets, addressing them by public ID.\n\nThe number of tags multiplied by the number of public IDs must not exceed 10,000.\n"
+  },
+  {
+    "name": "manage-asset-context",
+    "description": "Adds or clears contextual metadata on multiple assets\n\nApplies a contextual-metadata command to the given assets, addressing them by public ID.\n"
+  },
+  {
+    "name": "manage-asset-metadata",
+    "description": "Sets structured metadata values on multiple assets\n\nAssigns structured metadata field values to the given assets, addressing them by public ID.\n\nValues are merged into each asset's existing structured metadata: fields not mentioned\nkeep their current values, and an empty value clears the field. Every referenced field\nmust already exist in the product environment. Conditional metadata rules are evaluated\nas part of the update.\n"
+  },
+  {
+    "name": "list-transformations",
+    "description": "Lists all transformation definitions in your account, including named transformations\n\nRetrieves a list of all transformations, which can be filtered to show either only named or unnamed transformations.\n"
+  },
+  {
+    "name": "get-transformation-details",
+    "description": "Retrieves details of a specific transformation\n\nRetrieves details for a named or unnamed transformation.\n"
+  },
+  {
+    "name": "create-transformation",
+    "description": "Creates a new named transformation by assigning a custom name to a set of transformation parameters\n\nCreates a new named transformation with the given name and transformation string.\n"
+  },
+  {
+    "name": "update-transformation",
+    "description": "Updates the definition of an existing transformation\n\nUpdates a named or unnamed transformation.\n"
+  },
+  {
+    "name": "delete-transformation",
+    "description": "Deletes a named transformation from your account\n\nDelete a named or unnamed transformation. Optionally invalidate derived resources generated using the named transformation.\n"
+  },
+  {
+    "name": "create-upload-preset",
+    "description": "Creates a new upload preset with specified configuration settings"
+  },
+  {
+    "name": "list-upload-presets",
+    "description": "Lists all upload presets configured in the account"
+  },
+  {
+    "name": "get-upload-preset-details",
+    "description": "Retrieves details of a single upload preset"
+  },
+  {
+    "name": "update-upload-preset",
+    "description": "Updates an existing upload preset's configuration settings"
+  },
+  {
+    "name": "delete-upload-preset",
+    "description": "Deletes an upload preset from the account"
+  },
+  {
+    "name": "create-metadata-field",
+    "description": "Creates a new structured metadata field in your account\n\nCreates a new metadata field with the specified properties and configuration."
+  },
+  {
+    "name": "list-metadata-fields",
+    "description": "Lists all structured metadata fields defined in your Cloudinary product environment\n\nRetrieves a list of all metadata fields in the product environment based on the provided filters."
+  },
+  {
+    "name": "get-metadata-field",
+    "description": "Retrieves the definition of a specific structured metadata field by its identifier (external_id)\n\nRetrieves detailed information about the specified metadata field."
+  },
+  {
+    "name": "update-metadata-field",
+    "description": "Updates the configuration of an existing metadata field\n\nUpdates the properties and configuration of the specified metadata field."
+  },
+  {
+    "name": "delete-metadata-field",
+    "description": "Deletes a structured metadata field definition from your account\n\nPermanently deletes the specified metadata field and all its associated data."
+  },
+  {
+    "name": "update-metadata-datasource-values",
+    "description": "Updates the allowed values (the datasource) for a specified metadata field\n\nUpdates the values in a metadata field's datasource, including adding, modifying, or changing the order of values."
+  },
+  {
+    "name": "delete-metadata-datasource-values",
+    "description": "Removes one or more allowed values from a metadata field's datasource\n\nRemoves specific values from a metadata field's datasource by their external IDs."
+  },
+  {
+    "name": "create-metadata-rule",
+    "description": "Creates a new conditional metadata rule\n\nCreates a new metadata rule with the specified properties and configuration."
+  },
+  {
+    "name": "list-metadata-rules",
+    "description": "Retrieves a list of all conditional metadata rules defined in your account\n\nRetrieves a list of all metadata rules in the cloud."
+  },
+  {
+    "name": "update-metadata-rule",
+    "description": "Updates an existing conditional metadata rule's definition\n\nUpdates the properties and configuration of an existing metadata rule."
+  },
+  {
+    "name": "delete-metadata-rule",
+    "description": "Deletes a conditional metadata rule by its ID\n\nPermanently deletes a metadata rule."
+  },
+  {
+    "name": "list-upload-mappings",
+    "description": "Retrieves a list of all upload mapping rules configured in your Cloudinary product environment\n\nReturns a list of all upload mappings defined for your account.\nUpload mappings allow you to map an upload preset to a specific folder and URL template.\n"
+  },
+  {
+    "name": "create-upload-mapping",
+    "description": "Creates a new upload mapping\n\nCreates a new upload mapping for the specified folder"
+  },
+  {
+    "name": "update-upload-mapping",
+    "description": "Updates an existing upload mapping by changing its remote URL template for a given folder\n\nUpdates the URL template for an existing folder mapping"
+  },
+  {
+    "name": "delete-upload-mapping",
+    "description": "Deletes a folder upload mapping\n\nPermanently deletes the upload mapping for the specified folder"
+  },
+  {
+    "name": "list-triggers",
+    "description": "Lists all webhook notification triggers configured for your product environment\n\nRetrieves a list of all event triggers and notifications within your product environment.\n"
+  },
+  {
+    "name": "create-trigger",
+    "description": "Creates a new notification trigger (webhook) by specifying an event type and a destination\n\nCreates a new trigger.\nYour product environment supports triggers up to a maximum determined by multiplying the number of unique event types by the limit of 30 notification URLs.\n"
+  },
+  {
+    "name": "update-trigger",
+    "description": "Updates the callback URL of an existing webhook trigger in your Cloudinary account\n\nUpdates a notification URL for a trigger."
+  },
+  {
+    "name": "delete-trigger",
+    "description": "Deletes a notification trigger\n\nDeletes a trigger."
+  },
+  {
+    "name": "test-trigger",
+    "description": "Tests an existing trigger's filter against sample data\n\nEvaluates an existing trigger's filter against provided sample data.\nUse this endpoint to verify that a trigger's filter will match expected events.\n"
+  },
+  {
+    "name": "get-usage-details",
+    "description": "Retrieves comprehensive usage metrics and account statistics\n\nA report on the status of product environment usage, including storage, credits, bandwidth, requests, number of resources, and add-on usage. No date parameter needed to get current usage statistics."
+  },
+  {
+    "name": "create-asset-relations",
+    "description": "Add related assets by asset ID\n\nRelates an asset to other assets by their asset IDs, an immutable identifier, regardless of public ID, display name, asset folder, resource type or delivery type. This is a bidirectional process, meaning that the asset will also be added as a related_asset to all the other assets specified. The relation is also a one to many relationship, where the asset is related to all the assets specified, but those assets aren't also related to each other."
+  },
+  {
+    "name": "delete-asset-relations",
+    "description": "Delete asset relations by asset ID\n\nUnrelates the asset from other assets, specified by their asset IDs, an immutable identifier, regardless of public ID, display name, asset folder, resource type or delivery type. This is a bidirectional process, meaning that the asset will also be removed as a related_asset from all the other assets specified."
+  },
+  {
+    "name": "create-streaming-profile",
+    "description": "Creates a new adaptive streaming profile in your Cloudinary account"
+  },
+  {
+    "name": "list-streaming-profiles",
+    "description": "Lists all adaptive streaming profiles (both built-in and custom) defined in your Cloudinary account"
+  },
+  {
+    "name": "get-streaming-profile",
+    "description": "Retrieves the details of a single adaptive streaming profile by its name"
+  },
+  {
+    "name": "update-streaming-profile",
+    "description": "Modifies an existing adaptive streaming profile's configuration"
+  },
+  {
+    "name": "delete-streaming-profile",
+    "description": "Delete custom streaming profile or revert built-in profile to the original settings"
+  },
+  {
+    "name": "move-folder",
+    "description": "Renames or moves an entire folder (along with all assets it contains) to a new location\n\nRenames or moves an entire folder (along with all assets it contains) to a new location within your Cloudinary media library."
+  },
+  {
+    "name": "create-folder",
+    "description": "Creates a new empty folder in your Cloudinary media library\n\nCreates a new folder at the specified path"
+  },
+  {
+    "name": "delete-folder",
+    "description": "Deletes an existing folder from your media library\n\nDeletes a folder and all assets within it."
+  },
+  {
+    "name": "search-folders",
+    "description": "Searches for folders whose attributes match a given expression\n\nLists the folders that match the specified search expression. Limited to 2000 results. If no parameters are passed, returns the 50 most recently created folders in descending order of creation time.\n"
+  },
+  {
+    "name": "search-assets",
+    "description": "Provides a powerful query interface to filter and retrieve assets and their details\n\nReturns a list of resources matching the specified search criteria.\n\nUses a Lucene-like query language to filter assets by descriptive attributes (`public_id`, `asset_id`, `filename`, `display_name`, `folder` / `asset_folder`, `tags`, `context.<key>`), file details (`resource_type`, `type`, `format`, `bytes`, `width`, `height`, `duration`, `pages`, `aspect_ratio`, `transparent`, `grayscale`), lifecycle dates (`uploaded_at`, `created_at`, `taken_at`, `updated_at`, `last_updated.<kind>`), moderation and lifecycle state (`status`, `moderation_status`, `moderation_kind`), embedded data (`image_metadata.*`), structured metadata (`metadata.<external_id>`), and analysis fields (`face_count`, `colors`, `quality_score`, `illustration_score`, `accessibility_analysis.*`). Supports sorting, aggregate counts, and complex boolean expressions. See the `expression` parameter for the full field reference.\n\n## Expression syntax\n\n- **Match**: `field:value` (token match) or `field=value` (exact match). Examples: `tags:shirt`, `tags=cotton`.\n- **Comparisons**: `>`, `<`, `>=`, `<=` for numbers and dates. Example: `bytes>10000000`.\n- **Ranges**: `field:[from TO to]` inclusive, `field:{from TO to}` exclusive. Example: `width:{200 TO 1028}`.\n- **Booleans**: `AND`, `OR`, `NOT` (uppercase), or `+` (must), `-` (must not). `NOT` must appear between clauses — a bare leading `NOT` is a parse error; use `-field:value` to negate the first clause. Group with parentheses: `(shirt OR pants) AND clothes`.\n- **Wildcards**: trailing `*` only, for prefix match (`public_id:shoes_*`, `format:jp*`, `tags:shirt*`). Not supported on `folder`, `asset_folder`, `resource_type`, or `type`. Leading `*`, middle `*`, `?`, and bare `*` (`folder:*`, `context.alt:*`) are all parse errors — wildcards cannot be used as a \"field is present\" probe.\n- **Tokenized vs exact fields**: `tags`, `filename`, `display_name`, `context.<key>`, and `metadata.<id>` match on tokens split by whitespace and punctuation — `tags:analysis` matches the tag `full-analysis`. `public_id`, `folder`, `asset_folder`, and `format` match the whole value — `public_id:dog` will not match `dog_pldcwy`; use `public_id=\"dog_pldcwy\"` (exact) or `public_id:dog*` (prefix). These exact-match fields still accept a trailing `*` for prefix match (except `folder` / `asset_folder`, where wildcards are ignored).\n- **Dates**: ISO-8601 in quotes (`uploaded_at>\"2024-01-15\"`, `created_at>\"2026-01-01T00:00:00Z\"`) or relative shorthand `Nh`, `Nd`, `Nw` (`uploaded_at>1d`, `created_at:[4w TO 1w]`). Send raw `<`/`>`, never HTML-escaped.\n- **Quoting**: wrap any value containing a space, colon, or other reserved character (`! ( ) { } [ ] ^ ~ ?  \\ = & < > |`) in double quotes, or escape each character with `\\`. Examples: `tags:\"service:mantels\"`, `tags:\"brand:openhaul\"`, `aspect_ratio:\"16:9\"`, `folder:\"My Folder\"`.\n\n## Common mistakes\n\n- No months or years shorthand. `1m` and `1y` are not supported; use ISO dates: `created_at>\"2024-01-01\"` or `created_at:[\"2024-01-01\" TO \"2024-04-01\"]`.\n- Use `folder:` or `asset_folder:` (singular); `folders:`, `asset_folder_id:`, and other invented variants are not valid fields. Pass the exact folder name — wildcards do not apply here.\n- There is no \"has any value\" / presence probe. `folder:*`, `metadata.alt:*`, `context.key:*`, `tags:*`, and `-tags:*` are all parse errors. See *\"Which assets have any value for `metadata.<id>`?\"* under **Common tasks** for workarounds.\n- `NOT foo AND bar` is a parse error. Write it as `bar AND NOT foo` or `-foo AND bar`, and keep every `NOT` between two clauses (`a AND NOT b AND NOT c` is fine; `NOT b AND NOT c …` is not).\n- `public_id:dog` will not match `dog_pldcwy`. Use `public_id=\"dog_pldcwy\"` (exact) or `public_id:dog*` (prefix).\n- `tags=service:mantels` fails because the unquoted colon is parsed as a field separator. Use `tags=\"service:mantels\"` or `tags=service\\:mantels`.\n- Do not HTML-escape operators. Send `uploaded_at<1h`, not `uploaded_at&lt;1h`.\n- Do not leave an operand empty (e.g. `tags: AND -tags:foo`). Omit the empty clause entirely.\n\n## Tips\n\n- Set `max_results: 0` to return only `total_count` and `aggregations` without any resource payload — useful for counts and aggregation-only queries.\n- `total_count` is always present in the response; prefer it over running an aggregation just to get a count.\n- `aggregate` (both simple and range variants) and the `metadata`, `image_metadata`, `image_analysis` values of `with_field` require a Tier 2 search plan.\n- Range aggregations require each range to include a `key` label (1–20 chars, `[a-zA-Z0-9_-]+`) and at least one of `from` / `to`.\n\n## Common tasks\n\n- **Count matching assets** — put the filter in `expression` with `max_results: 0` and read `total_count` from the response. Works on every tier; no `aggregate` needed.\n- **Preview one matching asset** — set `max_results: 1`; add `with_field: [\"tags\", \"context\"]` (or `metadata`, Tier 2) to inspect values. Prefer this over fetching and scanning a full page.\n- **Distribution of values for a field** — Tier 2: `aggregate: [format|resource_type|type]` for enum counts, or range aggregations on `bytes`, `image_pixels`, `video_pixels`, or `duration`. Tier 1 fallback: run N small queries with `max_results: 0`, one per candidate value, and read `total_count` from each.\n- **\"Which assets have any value for `metadata.<id>`?\"** — not expressible directly (`metadata.X:*` is a parse error; there is no presence probe). Workarounds: (a) if the field has a known value set, enumerate — `metadata.region:(apac OR emea OR amer)`; (b) query broadly with `with_field: [\"metadata\"]` (Tier 2) and filter client-side for entries where the field is set; (c) at ingest time, attach a sentinel tag whenever the field is set, then search by that tag.\n- **Newest / largest N** — keep the filter in `expression` and sort explicitly: `sort_by: [{uploaded_at: \"desc\"}]` with `max_results: 10`.\n- **Filter by folder** — both `asset_folder:\"parent/child\"` and `folder:\"parent/child\"` match an exact folder path; there is no wildcard or \"contains\". To query across multiple folders, enumerate: `asset_folder:(\"campaigns/2024\" OR \"campaigns/2025\")`.\n- **Filter by metadata when you only know the label** — first call `list-metadata-fields` to resolve the label to an `external_id`, then query `metadata.<external_id>:value`.\n- **Multiple independent filters in one turn** — prefer one `expression` with `OR` / parentheses over firing many parallel calls: `metadata.region:apac OR metadata.region:emea` in a single request is faster and more reliable than two parallel requests.\n\n## Examples\n\n- `tags:shirt AND uploaded_at>1d`\n- `resource_type:image AND bytes>1000000 AND (format:png OR format:jpg)`\n- `folder:products AND context.category:electronics`\n- `tags:\"service:mantels\" AND -tags:discontinued`\n"
+  },
+  {
+    "name": "visual-search-assets",
+    "description": "Finds images in your asset library based on visual similarity or content\n\nReturns a list of resources that are visually similar to a specified image. You can provide the source image for comparison in one of three ways:\n- Provide a URL of an image\n- Specify the asset ID of an existing image\n- Provide a textual description\n"
+  },
+  {
+    "name": "generate-image",
+    "description": "Generate an image from a text prompt\n\nCreate any image from a text description with AI: photos, illustrations,\nlogos, icons, product shots, banners, ads, social posts, concept art,\nmockups, and images with readable text. One call gives you the best\nimage models — Nano Banana, GPT Image, FLUX, Ideogram, Recraft and more.\nLeave out `model` and a strong default is used.\n\n**Storage is optional.** Get the image at a temporary link without\nsaving anything to your account, or keep it in your Media Library, ready\nto deliver, transform and optimize.\n\n**What you get back.** Each image comes with its URL, size, format and\nthe model that made it, either in the response or, for longer jobs, from\na background task you can check or be notified about. Each generation\nuses Image Generation credits.\n\nTo edit, restyle or combine existing images, use image-to-image\n(`generate-image-from-images`) instead.\n"
+  },
+  {
+    "name": "generate-image-from-images",
+    "description": "Edit or combine images with a text prompt\n\nEdit, restyle or combine existing images with AI, guided by a text\nprompt: replace a background, add or remove objects, apply a style, make\non-brand variants, keep a character or product consistent across scenes,\nvirtual try-on, or extend an image. Pass up to 4 reference images, each\na public HTTPS `url` or an `asset_id` from the user's Cloudinary\naccount, and refer to them in the prompt as `[1]`, `[2]`, …. For a local\nfile, upload it first and reference it by its `asset_id`. Leave out\n`model` and a strong default edit model is used; only edit-capable\nmodels are accepted.\n\n**Storage is optional.** Get the image at a temporary link without\nsaving anything to your account, or keep it in your Media Library.\n\n**What you get back.** Each image comes with its URL, size, format and\nthe model that made it, either in the response or, for longer jobs, from\na background task you can check or be notified about. Each generation\nuses Image Generation credits.\n"
+  },
+  {
+    "name": "get-generation-task",
+    "description": "Check the status and result of a generation task\n\nCheck on an image generation running in the background: whether it is\npending, processing, completed or failed, and, once it has completed,\nthe generated images with their URLs, size and format.\n"
+  },
+  {
+    "name": "generate-video-from-image",
+    "description": "Create a video generation job\n\nSubmits an image and prompt for video generation and returns a job you can poll for the result."
+  },
+  {
+    "name": "get-video-generation-job",
+    "description": "Poll a video generation job\n\nReturns the current status of a generation job. When the status is `completed`, the response includes the generated video's asset details and delivery URL."
+  },
+  {
+    "name": "list-collections",
+    "description": "List collections\n\nReturns the collections the caller may read, most-recently-updated first by default (`updated_at desc`). Results are paginated: pass the returned `next_cursor` back to fetch the next page.\n"
+  },
+  {
+    "name": "create-collection",
+    "description": "Create a collection\n\nCreates a collection under the given product environment and makes the caller the owner."
+  },
+  {
+    "name": "get-collection",
+    "description": "Get a collection\n\nReturns a single collection by its external ID."
+  },
+  {
+    "name": "update-collection",
+    "description": "Update a collection\n\nUpdates a collection's name, description, and (for dynamic collections) configuration. Only the fields you include in the request are changed. The caller must be allowed to update the collection. A collection's type (manual/dynamic) is fixed at creation and can't be changed.\n"
+  },
+  {
+    "name": "delete-collection",
+    "description": "Delete a collection\n\nDeletes a collection. The caller must be allowed to update the collection; the underlying assets are not modified or deleted.\n"
+  },
+  {
+    "name": "list-collection-assets",
+    "description": "List a collection's assets\n\nReturns the assets in a collection, newest first by default. For a `manual` collection, these are the assets that have been added to it; for a `dynamic` collection, they're the assets currently matching its filter expression. Only assets the caller has permission to view are included. Results are paginated: pass the returned `next_cursor` back to fetch the next page.\n"
+  },
+  {
+    "name": "add-collection-assets",
+    "description": "Add assets to a collection\n\nAdds assets to an existing collection. The caller must be allowed to update the collection and view the assets.\n"
+  },
+  {
+    "name": "remove-collection-assets",
+    "description": "Remove assets from a collection\n\nRemoves the specified assets from an existing collection. The caller must be allowed to update the collection. Assets that are not in the collection are ignored, and the underlying assets are not modified or deleted.\n"
+  },
+  {
+    "name": "publish-collection",
+    "description": "Publish a collection\n\nCreates a shareable public page for the collection and returns its URL."
+  },
+  {
+    "name": "list-collection-public-pages",
+    "description": "List a collection's public pages\n\nReturns the public pages (shareable links) that have been created for the collection."
+  },
+  {
+    "name": "get-collection-public-page",
+    "description": "Get a public page\n\nReturns a single public page of a collection by its external ID."
+  },
+  {
+    "name": "update-collection-public-page",
+    "description": "Update a public page\n\nUpdates the settings of a collection's public page and returns the updated page. Protecting a page (`protection_mode: email_otp`) requires the secured-sharing feature on your plan; otherwise the request fails with 403. Invalid protection settings fail with 400 and error code `invalid_protection_settings`, listing every problem found.\n"
+  },
+  {
+    "name": "unpublish-collection-public-page",
+    "description": "Unpublish a collection's public page\n\nDeletes a collection's public page so it's no longer shareable. The collection and its assets aren't changed or deleted.\n"
+  }
+];
