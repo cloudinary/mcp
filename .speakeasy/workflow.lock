@@ -1,0 +1,44 @@
+speakeasyVersion: 1.813.4
+sources:
+    Cloudinary-MCP-OAS:
+        sourceNamespace: cloudinary-mcp-oas
+        sourceRevisionDigest: sha256:6a16aae060621dd40eaedd44dd141995695f90b7cfb9bfccddf327e06c49a18e
+        sourceBlobDigest: sha256:a03169d721fe44f6fd3acc2cb8404ff9aad773001f0dfe48162d9e63d984dd9a
+        tags:
+            - latest
+            - 0.7.11
+targets:
+    cloudinary-mcp:
+        source: Cloudinary-MCP-OAS
+        sourceNamespace: cloudinary-mcp-oas
+        sourceRevisionDigest: sha256:6a16aae060621dd40eaedd44dd141995695f90b7cfb9bfccddf327e06c49a18e
+        sourceBlobDigest: sha256:a03169d721fe44f6fd3acc2cb8404ff9aad773001f0dfe48162d9e63d984dd9a
+workflow:
+    workflowVersion: 1.0.0
+    speakeasyVersion: latest
+    sources:
+        Cloudinary-MCP-OAS:
+            inputs:
+                - location: https://cloudinary.github.io/api-schemas/api/schema.yml
+            overlays:
+                - location: https://cloudinary.github.io/api-schemas/overlays/security-scheme-cloud-overlay.yaml
+                - location: https://cloudinary.github.io/api-schemas/overlays/cloud-name-overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/overlays/mcp-disabled.yml
+                - location: https://cloudinary.github.io/api-schemas/overlays/remove-mcp-description.yml
+                - location: https://cloudinary.github.io/api-schemas/overlays/signature-optional-overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/asset-management/overlays/remove-multipart-overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/video/overlays/remove-multipart-overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/asset-management/overlays/create-only-archive-mode-overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/asset-management/overlays/search-llm-guidance-overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/asset-management/overlays/remove-callback-param-overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/structured-metadata/overlays/metadata_rules_overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/overlays/empty-objects-passthrough-overlay.yml
+            registry:
+                location: registry.speakeasyapi.dev/cloudinary/cloudinary/cloudinary-mcp-oas
+    targets:
+        cloudinary-mcp:
+            target: mcp-typescript
+            source: Cloudinary-MCP-OAS
+            publish:
+                npm:
+                    token: $npm_token
