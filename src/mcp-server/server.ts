@@ -4,6 +4,7 @@
  */
 
 import { McpServer } from "@modelcontextprotocol/server";
+import type { ZodRawShape } from "zod";
 import { CloudinaryCore } from "../core.js";
 import { SDKOptions } from "../lib/config.js";
 import type { McpApp } from "./apps/config.js";
@@ -21,6 +22,7 @@ import {
   createRegisterTool,
   MCPToolAnnotationFilter,
   registerDynamicTools,
+  ToolDefinition,
 } from "./tools.js";
 import { tool$aiVideoAnalysisCreateAIVideoAnalysisJob } from "./tools/aiVideoAnalysisCreateAIVideoAnalysisJob.js";
 import { tool$aiVideoAnalysisGetAIVideoAnalysisJobStatus } from "./tools/aiVideoAnalysisGetAIVideoAnalysisJobStatus.js";
@@ -147,6 +149,8 @@ import { tool$videoElementsUploadVideoElement } from "./tools/videoElementsUploa
 import { tool$videoGenerateCreateVideoGenerateJob } from "./tools/videoGenerateCreateVideoGenerateJob.js";
 import { tool$videoGenerateGetVideoGenerateJobStatus } from "./tools/videoGenerateGetVideoGenerateJobStatus.js";
 
+type AnyToolDefinition = ToolDefinition<ZodRawShape | undefined>;
+
 export function createMCPServer(deps: {
   logger: ConsoleLogger;
   allowedTools?: string[] | undefined;
@@ -161,12 +165,14 @@ export function createMCPServer(deps: {
   region?: SDKOptions["region"] | undefined;
   host?: SDKOptions["host"] | undefined;
   mcpApps?: McpApp[] | undefined;
+  instructions?: string | undefined;
+  wrapTool?: ((def: AnyToolDefinition) => AnyToolDefinition) | undefined;
 }) {
   const server = new McpServer({
     name: "Cloudinary",
     version: "0.1.0",
     ...serverInfo,
-  }, { instructions });
+  }, { instructions: deps.instructions ?? instructions });
 
   const getClient = deps.getSDK || (() =>
     new CloudinaryCore({
@@ -188,7 +194,7 @@ export function createMCPServer(deps: {
   const scopes = new Set(deps.scopes);
 
   const allowedTools = deps.allowedTools && new Set(deps.allowedTools);
-  const [tool, tools, toolMap] = createRegisterTool(
+  const [registerTool, tools, toolMap] = createRegisterTool(
     deps.logger,
     server,
     getClient,
@@ -198,6 +204,10 @@ export function createMCPServer(deps: {
     deps.annotationFilter,
     deps.mcpApps,
   );
+  const { wrapTool } = deps;
+  const tool: typeof registerTool = wrapTool
+    ? (def) => registerTool(wrapTool(def as AnyToolDefinition) as typeof def)
+    : registerTool;
   const resource = createRegisterResource(
     deps.logger,
     server,
@@ -345,5 +355,5 @@ export function createMCPServer(deps: {
 
   registerMCPExtensions(register satisfies Register, deps.mcpApps);
 
-  return { server, tools };
+  return { server, tools, toolMap, getClient };
 }

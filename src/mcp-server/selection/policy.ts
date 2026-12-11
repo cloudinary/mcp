@@ -1,0 +1,144 @@
+/*
+ * Operator policy: what a request may select, set by whoever runs the server.
+ */
+
+import type { MCPScope } from "../scopes.js";
+import type { MCPToolAnnotationFilter } from "../tools.js";
+import type { AnyToolDefinition, ToolCatalog } from "./catalog.js";
+import { SelectionError } from "./errors.js";
+import {
+  type DynamicLevel,
+  featureFlag,
+  PUBLIC_FLAG,
+  type ResolvedSelection,
+  Selection,
+} from "./selection.js";
+
+export type PolicyOptions = {
+  // Selection the served tools must stay inside, in the selection syntax.
+  // Flags named in it are the only flags a request may use.
+  limit?: string | undefined;
+  // Feature flags turned on for every request.
+  features?: string[] | undefined;
+  // Names of the only tools that may be served.
+  tools?: string[] | undefined;
+  // Serve only tools whose scopes are all in this list.
+  scopes?: MCPScope[] | undefined;
+  // Serve only tools whose annotations match.
+  annotationFilter?: MCPToolAnnotationFilter | undefined;
+  // Serve every request through the dynamic tools at this level.
+  forcedLevel?: DynamicLevel | undefined;
+};
+
+export class Policy {
+  // Undefined when every tool may be served.
+  private readonly tools: Set<string> | undefined;
+  // Undefined when every flag may be used.
+  private readonly flags: Set<string> | undefined;
+  private readonly levels: Set<DynamicLevel>;
+  private readonly features: string[];
+  private readonly forcedLevel: DynamicLevel | undefined;
+
+  constructor(options: PolicyOptions, catalog: ToolCatalog) {
+    const limit = Selection.parse(options.limit ?? "");
+    const { flags, levels, formats } = limit.settings;
+    if (formats.length > 0) {
+      throw new SelectionError(
+        "invalid_component",
+        "A limit cannot set the output format.",
+      );
+    }
+
+    let allowed = limit.url.length > 0
+      ? limit.toolNames(catalog, catalog.toolNames)
+      : undefined;
+    if (options.tools?.length) {
+      const named = new Set(options.tools);
+      allowed = (allowed ?? catalog.toolNames).filter((n) => named.has(n));
+    }
+    const scopes = options.scopes ?? [];
+    const annotations = options.annotationFilter ?? {};
+    if (scopes.length > 0 || Object.keys(annotations).length > 0) {
+      allowed = (allowed ?? catalog.toolNames).filter((name) => {
+        const def = catalog.get(name)?.def;
+        return def !== undefined
+          && matchesScopes(def, scopes)
+          && matchesAnnotations(def, annotations);
+      });
+    }
+
+    this.tools = allowed && new Set(allowed);
+    this.flags = flags.length > 0 || levels.length > 0
+      ? new Set(flags)
+      : undefined;
+    this.levels = new Set(levels);
+    this.features = (options.features ?? []).map(featureFlag);
+    this.forcedLevel = options.forcedLevel;
+  }
+
+  // Narrows a request's selection to what this policy allows.
+  apply(requested: ResolvedSelection): ResolvedSelection {
+    if (!this.forcedLevel) this.checkMode(requested);
+
+    const allowed = this.tools;
+    const keep = (names: string[]) =>
+      allowed ? names.filter((name) => allowed.has(name)) : names;
+    const tools = keep(requested.tools);
+    const named = this.forcedLevel ? [] : keep(requested.named);
+    const features = requested.features.filter((f) => this.allows(f));
+
+    return {
+      mode: this.forcedLevel ? "dynamic" : requested.mode,
+      level: this.forcedLevel ?? requested.level,
+      tools,
+      named,
+      dynamic: this.forcedLevel ? tools : keep(requested.dynamic),
+      public: requested.public && this.allows(PUBLIC_FLAG),
+      format: requested.format,
+      features: [...new Set([...features, ...this.features])],
+    };
+  }
+
+  private allows(flag: string): boolean {
+    return !this.flags || this.flags.has(flag);
+  }
+
+  // Refuses a mode, or a dynamic level, that the limit does not name.
+  private checkMode({ mode, level }: ResolvedSelection): void {
+    if (mode === "named" || !this.flags) return;
+    if (mode === "dynamic" ? this.levels.has(level) : this.flags.has(mode)) {
+      return;
+    }
+
+    const valid = [
+      "named",
+      ...[...this.levels].map((l) => `dynamic:${l}`),
+      ...[...this.flags].filter((flag) => flag === "code"),
+    ];
+    throw new SelectionError(
+      "mode_not_available",
+      `Mode "${
+        mode === "dynamic" ? `dynamic:${level}` : mode
+      }" is not allowed on this server.`,
+      valid,
+    );
+  }
+}
+
+// Same rule the server applies to named tools: every scope of the tool is allowed.
+function matchesScopes(def: AnyToolDefinition, allowed: MCPScope[]): boolean {
+  if (allowed.length === 0) return true;
+  const scopes = def.scopes ?? [];
+  return scopes.length > 0 && scopes.every((s) => allowed.includes(s));
+}
+
+// Same rule the server applies to named tools: each hint in the filter matches.
+function matchesAnnotations(
+  def: AnyToolDefinition,
+  filter: MCPToolAnnotationFilter,
+): boolean {
+  const hints = Object.keys(filter) as (keyof MCPToolAnnotationFilter)[];
+  return hints.every((hint) =>
+    filter[hint] === undefined || def.annotations[hint] === filter[hint]
+  );
+}

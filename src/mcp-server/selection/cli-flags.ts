@@ -1,0 +1,19 @@
+/*
+ * Stricli flag definitions for --limit and --features. Shared between start/serve commands.
+ */
+
+export const limitFlag = {
+  kind: "parsed" as const,
+  brief:
+    "Limit the tools and flags any request may select, in the selection syntax (e.g. t_core/x_destructive). Env: CLOUDINARY_MCP_LIMIT.",
+  optional: true as const,
+  parse: (value: string) => value,
+};
+
+export const featuresFlag = {
+  kind: "parsed" as const,
+  brief:
+    "Turn feature flags on for every request (comma-separated, e.g. inline_schemas). Env: CLOUDINARY_MCP_FEATURES.",
+  optional: true as const,
+  parse: (value: string) => value.split(",").map((f) => f.trim()),
+};

@@ -13,6 +13,10 @@ import {
   createConsoleLogger,
 } from "../../console-logger.js";
 import { MCPServerFlags } from "../../flags.js";
+import {
+  createServerForRequest,
+  policyFromFlags,
+} from "../../selection/server.js";
 import { createMCPServer } from "../../server.js";
 import { buildAnnotationFilter } from "../../tools.js";
 
@@ -71,7 +75,7 @@ async function startStdio(flags: StartCommandFlags) {
     region: flags.region,
     host: flags["api-host"],
     mcpApps: resolveMcpApps(flags["mcp-apps"]),
-  });
+  }, policyFromFlags(flags));
   const handle = serveStdio(createServer);
 
   const abort = async () => {
@@ -84,8 +88,9 @@ async function startStdio(flags: StartCommandFlags) {
 
 function createMCPServerFactory(
   options: Parameters<typeof createMCPServer>[0],
+  policy: ReturnType<typeof policyFromFlags>,
 ) {
-  return () => createMCPServer(options).server;
+  return () => createServerForRequest(undefined, options, policy).server;
 }
 
 async function startSSE(cliFlags: StartCommandFlags) {
@@ -93,6 +98,7 @@ async function startSSE(cliFlags: StartCommandFlags) {
   const app = express();
   const sessions = new Map<string, Session>();
   const controller = new AbortController();
+  const policy = policyFromFlags(cliFlags);
 
   app.get("/sse", async (req, res) => {
     const sessionId = crypto.randomUUID();
@@ -124,7 +130,7 @@ async function startSSE(cliFlags: StartCommandFlags) {
     };
 
     // Create a new MCP server for this connection with its auth
-    const { server: mcpServer } = createMCPServer({
+    const { server: mcpServer } = createServerForRequest(undefined, {
       logger,
       allowedTools: flags.tool,
       dynamic: flags.mode === "dynamic",
@@ -145,7 +151,7 @@ async function startSSE(cliFlags: StartCommandFlags) {
       region: flags.region,
       host: flags["api-host"],
       mcpApps: resolveMcpApps(flags["mcp-apps"]),
-    });
+    }, policy);
 
     // Message path includes session ID for routing
     const transport = new SSEServerTransport(`/message/${sessionId}`, res);

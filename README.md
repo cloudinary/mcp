@@ -16,6 +16,7 @@
   * [Configuration](#configuration)
   * [Authentication](#authentication)
   * [Available Tools](#available-tools)
+  * [Tool Selection](#tool-selection)
   * [Custom Tools](#custom-tools)
   * [Progressive Discovery](#progressive-discovery)
 * [Development](#development)
@@ -176,6 +177,8 @@ The MCP server supports the following environment variables:
 | `CLOUDINARY_URL` | Complete Cloudinary URL (alternative to individual vars) | No |
 | `CLOUDINARY_COLLECT_HEADERS` | Collect API response headers (see below) | No |
 | `CLOUDINARY_MCP_APPS` | Override MCP Apps default (see [MCP Apps](#mcp-apps)) | No |
+| `CLOUDINARY_MCP_LIMIT` | Limit the tools any connection may select (see [Tool Selection](#tool-selection)) | No |
+| `CLOUDINARY_MCP_FEATURES` | Feature flags turned on for every connection (see [Tool Selection](#tool-selection)) | No |
 
 ### CLOUDINARY_URL Format
 
@@ -361,9 +364,54 @@ The MCP server exposes Cloudinary's APIs as tools: asset management, upload and 
 3. Monitor it: "Show the health and viewer metrics for live stream [stream-id]"
 ```
 
+## Tool Selection
+
+The server has well over a hundred tools. You choose which ones a connection gets.
+
+**HTTP (`serve`)**: put the selection in the URL. With no selection you get `core`, the tools for everyday asset work.
+
+```bash
+npx @cloudinary/mcp serve   # http://localhost:2718/mcp
+```
+
+| URL | Tools |
+|-----|-------|
+| `/mcp` | `core` (default) |
+| `/mcp/all` | Every tool |
+| `/mcp/video` | One module |
+| `/mcp/core/video` | Several groups |
+| `/mcp/asset-management:folders` | One part of a module |
+| `/mcp/op_upload-asset/op_search-assets` | Single tools |
+| `/mcp/all/readonly` | Read-only tools |
+| `/mcp/core/x_destructive` | Everything in `core` that does not delete |
+| `/mcp/all/fl_dynamic` | Every tool, through a few search-and-execute tools (see [Progressive Discovery](#progressive-discovery)) |
+| `/mcp/core/f_auto` | List results as CSV when that is smaller |
+
+Modules: `asset-management`, `environment-config`, `structured-metadata`, `analysis`, `media-generation`, `video`. Names ignore case and treat `_` and `-` as the same. A name that does not exist returns HTTP 400 with the valid names.
+
+The same selection can be sent as query parameters (`/mcp?modules=video&readonly=true`) or headers (`cloudinary-modules: video`).
+
+**stdio (`start`)**: every tool is served unless you limit it. `--limit` takes the same syntax:
+
+```jsonc
+{
+  "mcpServers": {
+    "Cloudinary": {
+      "command": "npx",
+      "args": ["@cloudinary/mcp", "start", "--limit", "core/x_destructive"],
+      // ... other server arguments
+    }
+  }
+}
+```
+
+`--limit` (or `CLOUDINARY_MCP_LIMIT`) also works on `serve`, where it caps what any URL can select: a server started with `--limit all/x_destructive` never serves a tool that deletes.
+
+See the [Tool Selection Guide](TOOL_SELECTION.md) for the full syntax, sub-modules, dynamic levels, output formats, headers, precedence and error codes.
+
 ## Custom Tools
 
-This MCP server includes two powerful custom tools:
+This MCP server includes three custom tools:
 
 ### `get-tx-reference`
 
@@ -397,6 +445,18 @@ Applies transformations to existing assets using Cloudinary's explicit API.
 Transform asset "sample" with transformations "c_fill,w_500,h_500/e_sepia"
 ```
 
+### `sign-upload`
+
+Signs Upload API parameters with your API key and secret, so a file on the user's machine can be posted straight to the Cloudinary Upload API. Use it together with `upload-asset`, which takes remote URLs and local `file://` paths.
+
+**Parameters:**
+
+- `uploads` - One or more sets of Upload API parameters to sign (`public_id`, `folder`, `tags`, `context`, `metadata`, `eager`, ...)
+
+**Returns**, per entry: `upload_params` (the form fields to send as they are, including `timestamp`), `api_key`, `signature`, `host` and `cloud_name`. Post the file with these fields to `https://<host>/v1_1/<cloud_name>/<resource_type>/upload`. A signature is valid for one hour.
+
+Requires an API key and secret; it is not available with OAuth authentication.
+
 <!-- Start Progressive Discovery [dynamic-mode] -->
 ## Progressive Discovery
 
@@ -418,10 +478,9 @@ To enable dynamic mode, pass the `--mode dynamic` flag when starting your server
 
 In dynamic mode, the server registers only the following meta-tools instead of every individual tool:
 
-- **`list_tools`**: Lists all available tools with their names and descriptions.
-- **`describe_tool_input`**: Returns the input schema for one or more tools by name.
-- **`execute_tool`**: Executes a tool by name with its arguments.
-- **`list_scopes`**: Lists the scopes available on the server.
+- **`search_tools`**: Lists the available tools, optionally filtered by search terms.
+- **`describe_tool`**: Returns the full description and input schema for one or more tools by name.
+- **`execute`**: Executes a tool by name with its arguments.
 
 This approach significantly reduces the number of tokens sent to the LLM on each request, which is especially useful for servers with a large number of tools.
 
@@ -438,6 +497,16 @@ You can combine dynamic mode with scope and tool filters:
   }
 }
 ```
+
+On the HTTP server, a connection can also ask for dynamic mode itself, and choose the layout of the meta-tools:
+
+| URL | Meta-tools |
+|-----|------------|
+| `/mcp/all/fl_dynamic:1` | `cloudinary` (one tool with a `search`, `describe` or `execute` action) |
+| `/mcp/all/fl_dynamic` | `search_tools`, `describe_tool`, `execute_read`, `execute_write`, `execute_destructive` |
+| `/mcp/all/fl_dynamic:3` | `search_tools`, `describe_tool`, `execute` |
+
+`/mcp/core/video,fl_dynamic` lists the `core` tools directly and serves the `video` tools through the meta-tools. See the [Tool Selection Guide](TOOL_SELECTION.md#dynamic-mode).
 <!-- End Progressive Discovery [dynamic-mode] -->
 
 # Development
@@ -484,6 +553,8 @@ cloudinary-mcp/
 │   │   ├── server.ts             # Main server (auto-generated)
 │   │   ├── server-info.ts        # Server title, icons & instructions (manual)
 │   │   ├── server.extensions.ts  # Custom tools & app wiring (manual)
+│   │   ├── signUpload.ts         # Upload signing for sign-upload (manual)
+│   │   ├── selection/            # Tool groups, selection & dynamic mode (manual)
 │   │   ├── tools/                # Generated tool wrappers
 │   │   └── apps/                 # MCP UI Apps (manual)
 │   │       ├── config.ts             # App registry & --mcp-apps parsing
@@ -497,6 +568,7 @@ cloudinary-mcp/
 │   │       └── asset-upload-app.ts   # Upload UI
 │   ├── funcs/              # API function implementations
 │   └── models/             # Type definitions
+├── test/                   # Tests (bun test)
 ├── .github/
 │   └── workflows/          # CI/CD workflows
 └── .speakeasy/             # Speakeasy configuration
@@ -509,6 +581,7 @@ While we value contributions to this MCP Server, most of the code is generated p
 **What you can contribute:**
 
 - Custom tools and server wiring in `src/mcp-server/server.extensions.ts`
+- Tool groups, selection and dynamic mode in `src/mcp-server/selection/` (see [AGENT.md](AGENT.md))
 - MCP UI Apps in `src/mcp-server/apps/` (gallery, details, upload, and new apps)
 - SDK hooks in `src/hooks/` (auth, custom headers, response headers, user agent)
 - Documentation improvements (this README, JSDoc on manual files)

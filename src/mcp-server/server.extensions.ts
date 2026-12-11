@@ -7,8 +7,27 @@ import { Register } from "./extensions.js";
 import { formatResult } from "./tools.js";
 import { assetsExplicitAsset } from "../funcs/assetsExplicitAsset.js";
 import { ResourceType$zodSchema } from "../models/resourcetype.js";
+import { UploadRequest$zodSchema } from "../models/uploadrequest.js";
+import { resolveCredentials, signUpload } from "./signUpload.js";
 import type { McpApp } from "./apps/config.js";
 import { registerAppResources } from "./apps/extensions.js";
+
+// Removes a field's default, so a parameter the caller left out is not signed.
+function withoutDefault(field: z.core.$ZodType): z.core.$ZodType {
+  if (!(field instanceof z.ZodDefault)) return field;
+  return z.optional(field.unwrap()).describe(field.description ?? "");
+}
+
+// Upload API parameters that can be signed: the upload request without the file.
+const { file: _file, ...signableShape } =
+  (UploadRequest$zodSchema as unknown as z.ZodObject<z.ZodRawShape>).shape;
+const SignableUploadParams = z.object(
+  Object.fromEntries(
+    Object.entries(signableShape).map((
+      [name, field],
+    ) => [name, withoutDefault(field)]),
+  ),
+).catchall(z.unknown());
 
 const TX_RULES_URL = "https://cloudinary.com/documentation/cloudinary_transformation_rules.md";
 
@@ -110,5 +129,32 @@ export function registerMCPExtensions(
       }
     }
   });
-}
 
+  // Sign upload parameters so the caller can POST a file to the Upload API
+  register.tool({
+    name: "sign-upload",
+    description: "Use this tool when the user wants to upload a file to Cloudinary directly from their own machine or environment. It signs Upload API parameters so the caller can POST files straight to the Cloudinary Upload API, without the API secret.\n\nNOT suitable for large files (>100 MB) or bulk uploads: use the Cloudinary CLI (`cld uploader upload`) or an SDK instead.\n\nReturns one credential object per input entry:\n  upload_params: form fields to send verbatim (includes timestamp)\n  api_key: Cloudinary API key\n  signature: signature over upload_params; invalid if any field changes\n  host: Upload API hostname\n  cloud_name: Cloudinary cloud name\n\nSend only signable params (public_id, folder, tags, context, metadata, eager, transformation, ...). file, resource_type, api_key, signature and timestamp are ignored.\n\nTo upload, POST multipart/form-data to https://<host>/v1_1/<cloud_name>/<resource_type>/upload with the file, api_key, signature and EVERY key from upload_params as its own form field. resource_type (image/video/raw/auto) is part of the URL. The signature is valid for one hour.\n\nExample:\n  curl https://<host>/v1_1/<cloud_name>/image/upload \\\n    -F 'file=@\"/path/to/photo.jpg\"' \\\n    -F 'api_key=<api_key>' -F 'signature=<signature>' \\\n    -F 'timestamp=<upload_params.timestamp>' \\\n    -F 'public_id=<upload_params.public_id>'   # one -F per upload_params key\n\nQuote the path as shown: single quotes around the -F value, double quotes around the path.",
+    scopes: ["librarian", "builder"],
+    args: {
+      uploads: z.array(SignableUploadParams).min(1).describe("One or more sets of Upload API parameters to sign. Returns one signed credential object per entry, in the same order."),
+    },
+    annotations: {
+      title: "Sign Upload",
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      readOnlyHint: false,
+    },
+    tool: async (client, args) => {
+      const creds = await resolveCredentials(client);
+      if (!creds) {
+        return {
+          content: [{ type: "text", text: "sign-upload needs a cloud name, API key and API secret." }],
+          isError: true,
+        };
+      }
+      const signed = args.uploads.map((params) => signUpload(params, creds));
+      return { content: [{ type: "text", text: JSON.stringify(signed, null, 2) }] };
+    },
+  });
+}

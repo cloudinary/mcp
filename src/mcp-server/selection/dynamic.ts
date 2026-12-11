@@ -1,0 +1,373 @@
+/*
+ * Dynamic mode: tools are found, described and executed through a few fixed tools.
+ */
+
+import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import * as z from "zod";
+import type { CloudinaryCore } from "../../core.js";
+import {
+  mcpInputSchema,
+  type MCPServerContext,
+  mcpServerContext,
+} from "../shared.js";
+import type { CatalogEntry, Tier } from "./catalog.js";
+import type { DynamicLevel } from "./selection.js";
+
+export type DynamicOptions = {
+  level: DynamicLevel;
+  // Return the input schema of the best search hits.
+  inlineSchemas: boolean;
+};
+
+const SEARCH_TOOL = "search_tools";
+const DESCRIBE_TOOL = "describe_tool";
+// The one executor of level 3.
+const EXECUTE_TOOL = "execute";
+// The one tool of level 1.
+const SINGLE_TOOL = "cloudinary";
+
+const TIERS: Tier[] = ["read", "write", "destructive"];
+
+const TIER_EXECUTORS: Record<Tier, string> = {
+  read: "execute_read",
+  write: "execute_write",
+  destructive: "execute_destructive",
+};
+
+const TIER_EXECUTOR_DESCRIPTIONS: Record<Tier, string> = {
+  read: "Execute a read-only tool by name. Refuses any tool that is not read-only.",
+  write:
+    "Execute a tool that creates or changes data, by name. Refuses read-only and destructive tools.",
+  destructive:
+    "Execute a tool that deletes or overwrites data, by name. Refuses any other tool.",
+};
+
+// Search hits that carry their input schema when inline schemas are on.
+const INLINE_SCHEMA_HITS = 5;
+
+const SEARCH_DESCRIPTION =
+  "List the available tools. Optionally filter by search terms matched against tool name, module and the first line of the description. Best matches come first.";
+const DESCRIBE_DESCRIPTION =
+  "Get the full description and input schema of one or more tools. Call this before executing a tool for the first time.";
+
+const searchTerms = z.array(z.string()).optional().describe(
+  "Case-insensitive substrings. A tool is returned if any term matches. Omit to list every tool.",
+);
+const toolNames = z.array(z.string()).describe(
+  "The names of the tools to describe",
+);
+const toolName = z.string().describe("The name of the tool to execute");
+const toolArguments = z.looseObject({}).optional().describe(
+  "Arguments for the tool as a JSON object, matching the schema returned for the tool.",
+);
+
+// Returns the prefix for the server instructions when dynamic tools are served.
+export function dynamicInstructions(
+  level: DynamicLevel,
+  hasNamedTools: boolean,
+): string {
+  const intro = hasNamedTools
+    ? "Some tools on this server are listed directly. More are available through"
+    : "Tools on this server are not listed directly. They are available through";
+  const outro = hasNamedTools
+    ? "A tool named below that is not listed directly is called this way."
+    : "Every tool named below is called this way.";
+
+  if (level === 1) {
+    return `${intro} the ${SINGLE_TOOL} tool:
+1. Call it with action "search" to find a tool.
+2. Call it with action "describe" for the tool's full description and input schema.
+3. Call it with action "execute", the tool name and arguments.
+${outro}`;
+  }
+
+  const executor = level === 3
+    ? `Call ${EXECUTE_TOOL}`
+    : `Call that executor (${Object.values(TIER_EXECUTORS).join(", ")})`;
+  return `${intro} ${SEARCH_TOOL}:
+1. Call ${SEARCH_TOOL} to find a tool. Each result names the executor to use.
+2. Call ${DESCRIBE_TOOL} for its full description and input schema.
+3. ${executor} with the tool name and arguments.
+${outro}`;
+}
+
+function textResult(text: string): CallToolResult {
+  return { content: [{ type: "text", text }] };
+}
+
+function errorResult(text: string): CallToolResult {
+  return { ...textResult(text), isError: true };
+}
+
+// Runs a selected tool after validating its arguments.
+async function executeTool(
+  selected: Map<string, CatalogEntry>,
+  name: string,
+  args: unknown,
+  getSDK: () => CloudinaryCore,
+  ctx: MCPServerContext,
+): Promise<CallToolResult> {
+  const def = selected.get(name)?.def;
+  if (!def) {
+    return errorResult(
+      `Unknown tool: ${name}. Search the tools to list the available ones.`,
+    );
+  }
+
+  try {
+    if (!def.args) {
+      return await def.tool(getSDK(), ctx);
+    }
+    const parsed = await z.object(def.args).safeParseAsync(args ?? {});
+    if (!parsed.success) {
+      return errorResult(
+        `Invalid input for tool ${name}:\n<issues>\n${
+          z.prettifyError(parsed.error)
+        }\n</issues>`,
+      );
+    }
+    return await def.tool(getSDK(), parsed.data, ctx);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return errorResult(`Error executing tool ${name}: ${message}`);
+  }
+}
+
+// Runs a selected tool only through the executor of its own tier.
+export async function executeTier(
+  tier: Tier,
+  selected: Map<string, CatalogEntry>,
+  name: string,
+  args: unknown,
+  getSDK: () => CloudinaryCore,
+  ctx: MCPServerContext,
+): Promise<CallToolResult> {
+  const entry = selected.get(name);
+  if (entry && entry.tier !== tier) {
+    return errorResult(
+      `Tool ${name} is ${entry.tier}. Call it with ${
+        TIER_EXECUTORS[entry.tier]
+      }, not ${TIER_EXECUTORS[tier]}.`,
+    );
+  }
+  return executeTool(selected, name, args, getSDK, ctx);
+}
+
+// Returns the first paragraph of a tool description.
+function summary(description: string): string {
+  return description.split(/\n\s*\n/)[0]?.trim() ?? "";
+}
+
+// Scores a tool against the terms: name and group matches outrank summary matches.
+function matchScore(entry: CatalogEntry, terms: string[]): number {
+  const name = entry.def.name.toLowerCase();
+  const groups = entry.subModules.join(" ").toLowerCase();
+  const text = summary(entry.def.description).toLowerCase();
+  let score = 0;
+  for (const term of terms) {
+    if (name.includes(term) || groups.includes(term)) score += 2;
+    else if (text.includes(term)) score += 1;
+  }
+  return score;
+}
+
+function inputSchemaOf(entry: CatalogEntry): unknown {
+  return entry.def.args
+    ? mcpInputSchema(entry.def.args)["~standard"].jsonSchema
+      .input({ target: "draft-2020-12" })
+    : null;
+}
+
+// Lists the tools matching the terms, best first; every tool when there are no terms.
+function searchTools(
+  entries: CatalogEntry[],
+  terms: string[],
+  executorOf: (entry: CatalogEntry) => string,
+  inlineSchemas: boolean,
+): CallToolResult {
+  const wanted = terms.map((term) => term.toLowerCase());
+  const found = entries
+    .map((entry) => ({ entry, score: matchScore(entry, wanted) }))
+    .filter(({ score }) => wanted.length === 0 || score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(({ entry }, rank) => ({
+      name: entry.def.name,
+      description: summary(entry.def.description),
+      modules: entry.modules,
+      execute_with: executorOf(entry),
+      // A schema is large, so only the best hits of a real search carry one.
+      ...(inlineSchemas && wanted.length > 0 && rank < INLINE_SCHEMA_HITS
+        ? { input_schema: inputSchemaOf(entry) }
+        : {}),
+    }));
+  return textResult(JSON.stringify(found, null, 2));
+}
+
+// Returns the full description and input schema of the named tools.
+function describeTools(
+  selected: Map<string, CatalogEntry>,
+  names: string[],
+  executorOf: (entry: CatalogEntry) => string,
+): CallToolResult {
+  const described: unknown[] = [];
+  const unknown: string[] = [];
+  for (const name of names) {
+    const entry = selected.get(name);
+    if (!entry) {
+      unknown.push(name);
+      continue;
+    }
+    described.push({
+      name,
+      description: entry.def.description,
+      execute_with: executorOf(entry),
+      input_schema: inputSchemaOf(entry),
+    });
+  }
+  const parts = [JSON.stringify(described, null, 2)];
+  if (unknown.length > 0) {
+    parts.push(`Unknown tools: ${unknown.join(", ")}`);
+  }
+  return textResult(parts.join("\n\n"));
+}
+
+// Hints for an executor that can run any of the entries.
+function executorHints(title: string, entries: CatalogEntry[]) {
+  return {
+    title,
+    readOnlyHint: entries.every((e) => e.tier === "read"),
+    destructiveHint: entries.some((e) => e.tier === "destructive"),
+    idempotentHint: false,
+    openWorldHint: true,
+  };
+}
+
+const READ_ONLY_HINTS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+// Registers the dynamic tools for the entries, laid out as the level asks.
+export function registerDynamicMode(
+  server: McpServer,
+  entries: CatalogEntry[],
+  getSDK: () => CloudinaryCore,
+  { level, inlineSchemas }: DynamicOptions,
+): void {
+  const selected = new Map(entries.map((e) => [e.def.name, e]));
+
+  if (level === 1) {
+    registerSingleTool(server, entries, selected, getSDK, inlineSchemas);
+    return;
+  }
+
+  const executorOf = (entry: CatalogEntry) =>
+    level === 3 ? EXECUTE_TOOL : TIER_EXECUTORS[entry.tier];
+
+  server.registerTool(SEARCH_TOOL, {
+    description: inlineSchemas
+      ? `${SEARCH_DESCRIPTION} The first ${INLINE_SCHEMA_HITS} results of a search with terms include the input schema.`
+      : SEARCH_DESCRIPTION,
+    inputSchema: z.object({ search_terms: searchTerms }),
+    annotations: { title: "Search Tools", ...READ_ONLY_HINTS },
+  }, async (args) =>
+    searchTools(entries, args.search_terms ?? [], executorOf, inlineSchemas));
+
+  server.registerTool(DESCRIBE_TOOL, {
+    description: DESCRIBE_DESCRIPTION,
+    inputSchema: z.object({ tool_names: toolNames }),
+    annotations: { title: "Describe Tool", ...READ_ONLY_HINTS },
+  }, async (args) => describeTools(selected, args.tool_names, executorOf));
+
+  const executeInput = z.object({ name: toolName, arguments: toolArguments });
+
+  if (level === 3) {
+    server.registerTool(EXECUTE_TOOL, {
+      description:
+        "Execute a tool by name. This can run any available tool, including ones that change or delete data.",
+      inputSchema: executeInput,
+      annotations: executorHints("Execute Tool", entries),
+    }, async (args, ctx) =>
+      executeTool(
+        selected,
+        args.name,
+        args.arguments,
+        getSDK,
+        mcpServerContext(ctx),
+      ));
+    return;
+  }
+
+  for (const tier of TIERS) {
+    const ofTier = entries.filter((e) => e.tier === tier);
+    if (ofTier.length === 0) continue;
+
+    server.registerTool(TIER_EXECUTORS[tier], {
+      description: TIER_EXECUTOR_DESCRIPTIONS[tier],
+      inputSchema: executeInput,
+      annotations: executorHints(
+        `Execute ${tier[0]?.toUpperCase()}${tier.slice(1)} Tool`,
+        ofTier,
+      ),
+    }, async (args, ctx) =>
+      executeTier(
+        tier,
+        selected,
+        args.name,
+        args.arguments,
+        getSDK,
+        mcpServerContext(ctx),
+      ));
+  }
+}
+
+// Registers level 1: search, describe and execute behind one tool.
+function registerSingleTool(
+  server: McpServer,
+  entries: CatalogEntry[],
+  selected: Map<string, CatalogEntry>,
+  getSDK: () => CloudinaryCore,
+  inlineSchemas: boolean,
+): void {
+  const executorOf = () => SINGLE_TOOL;
+
+  server.registerTool(SINGLE_TOOL, {
+    description:
+      `Find, describe and execute Cloudinary tools. Set action to "search" to list tools (optionally with search_terms), "describe" to get the full description and input schema of tool_names, or "execute" to run the tool called name with arguments. Describe a tool before executing it for the first time.`,
+    inputSchema: z.object({
+      action: z.enum(["search", "describe", "execute"]).describe(
+        "What to do",
+      ),
+      search_terms: searchTerms,
+      tool_names: toolNames.optional(),
+      name: toolName.optional(),
+      arguments: toolArguments,
+    }),
+    annotations: executorHints("Cloudinary Tools", entries),
+  }, async (args, ctx) => {
+    if (args.action === "search") {
+      return searchTools(
+        entries,
+        args.search_terms ?? [],
+        executorOf,
+        inlineSchemas,
+      );
+    }
+    if (args.action === "describe") {
+      return args.tool_names?.length
+        ? describeTools(selected, args.tool_names, executorOf)
+        : errorResult('Action "describe" needs tool_names.');
+    }
+    return args.name
+      ? executeTool(
+        selected,
+        args.name,
+        args.arguments,
+        getSDK,
+        mcpServerContext(ctx),
+      )
+      : errorResult('Action "execute" needs name.');
+  });
+}

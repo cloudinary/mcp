@@ -13,7 +13,11 @@ import {
   createConsoleLogger,
 } from "../../console-logger.js";
 import { MCPServerFlags } from "../../flags.js";
-import { createMCPServer } from "../../server.js";
+import {
+  createServerForRequest,
+  policyFromFlags,
+  rejectInvalidSelection,
+} from "../../selection/server.js";
 import { buildAnnotationFilter } from "../../tools.js";
 import { buildSDK } from "../../tools.js";
 
@@ -52,10 +56,12 @@ async function startStreamableHTTP(cliFlags: ServeCommandFlags) {
 
   app.use(express.json({ inflate: false }));
 
+  const policy = policyFromFlags(cliFlags);
+
   const handler = createMcpHandler(({ requestInfo }) => {
     const headers = requestInfo?.headers ?? new Headers();
 
-    const { server: mcpServer } = createMCPServer({
+    const { server: mcpServer } = createServerForRequest(requestInfo, {
       logger,
       allowedTools: cliFlags.tool,
       dynamic: cliFlags.mode === "dynamic",
@@ -69,7 +75,7 @@ async function startStreamableHTTP(cliFlags: ServeCommandFlags) {
       region: cliFlags.region,
       host: cliFlags["api-host"],
       mcpApps: resolveMcpApps(cliFlags["mcp-apps"]),
-    });
+    }, policy);
 
     mcpServer.server.onerror = (error) => {
       logger.error("MCP protocol error", {
@@ -92,7 +98,8 @@ async function startStreamableHTTP(cliFlags: ServeCommandFlags) {
     }
     next();
   });
-  app.all("/mcp", (req, res) => {
+  app.all(["/mcp", "/mcp/*selection"], (req, res) => {
+    if (rejectInvalidSelection(req, res, policy)) return;
     // Notification streams remain open until handler.close().
     if (req.method !== "GET" && req.body?.method !== "subscriptions/listen") {
       let finish!: () => void;

@@ -25,4 +25,6 @@ export interface MCPServerFlags {
   readonly region?: SDKOptions["region"];
   readonly "api-host"?: SDKOptions["host"];
   readonly "mcp-apps"?: McpApp[] | undefined;
+  readonly limit?: string | undefined;
+  readonly features?: string[] | undefined;
 }
