@@ -69,7 +69,12 @@ const DYNAMIC_FLAG = "dynamic";
 const MODE_FLAGS = [DYNAMIC_FLAG, "code"];
 export const PUBLIC_FLAG = "public";
 export const INLINE_SCHEMAS_FLAG = "inline_schemas";
-export const FEATURE_FLAGS = [INLINE_SCHEMAS_FLAG, "insiders"];
+export const OUTPUT_SCHEMAS_FLAG = "output_schemas";
+export const FEATURE_FLAGS = [
+  INLINE_SCHEMAS_FLAG,
+  OUTPUT_SCHEMAS_FLAG,
+  "insiders",
+];
 const FLAGS = [...MODE_FLAGS, PUBLIC_FLAG, ...FEATURE_FLAGS];
 
 export const DYNAMIC_LEVELS: DynamicLevel[] = [1, 2, 3];

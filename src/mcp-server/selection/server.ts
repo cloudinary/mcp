@@ -14,11 +14,13 @@ import { type CatalogEntry, ToolCatalog } from "./catalog.js";
 import { dynamicInstructions, registerDynamicMode } from "./dynamic.js";
 import { SelectionError } from "./errors.js";
 import { withFormat } from "./format.js";
+import { declareOutputSchemas, withStructuredContent } from "./output.js";
 import { Policy, type PolicyOptions } from "./policy.js";
 import {
   type DynamicLevel,
   INLINE_SCHEMAS_FLAG,
   type Mode,
+  OUTPUT_SCHEMAS_FLAG,
   type ResolvedSelection,
   Selection,
 } from "./selection.js";
@@ -102,15 +104,23 @@ export function createServerForRequest(
     req,
     policy,
   );
+  const outputSchemas = features.includes(OUTPUT_SCHEMAS_FLAG);
   // The policy has already applied the server's own tool list and dynamic option.
   const selected: ServerDeps = {
     ...deps,
     allowedTools: named,
     dynamic: false,
-    wrapTool: (def) => withFormat(def, format),
+    wrapTool: (def) => {
+      const formatted = withFormat(def, format);
+      return outputSchemas
+        ? withStructuredContent(formatted, format, deps.logger)
+        : formatted;
+    },
   };
   if (mode === "named") {
-    return createMCPServer(selected);
+    const created = createMCPServer(selected);
+    if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
+    return created;
   }
 
   const created = createMCPServer({
@@ -125,6 +135,8 @@ export function createServerForRequest(
     .map((name) => catalog.get(name))
     .filter((e): e is CatalogEntry => e !== undefined)
     .map((e) => ({ ...e, def: withFormat(e.def, format) }));
+  // The listed tools are registered before the dynamic ones, which declare no output schema.
+  if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
   registerDynamicMode(created.server, entries, created.getClient, {
     level,
     inlineSchemas: features.includes(INLINE_SCHEMAS_FLAG),

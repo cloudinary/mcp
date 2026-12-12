@@ -26,12 +26,17 @@ type ToolFunction = (
   ...args: unknown[]
 ) => CallToolResult | Promise<CallToolResult>;
 
+// Tells whether the tool returns a list that can be given as CSV.
+export function isListTool(name: string): boolean {
+  return LIST_TOOL.test(name);
+}
+
 // Returns the tool with its result converted to the format, when the tool returns a list.
 export function withFormat<D extends AnyToolDefinition>(
   def: D,
   format: Format,
 ): D {
-  if (format === "json" || !LIST_TOOL.test(def.name)) return def;
+  if (format === "json" || !isListTool(def.name)) return def;
   const run = def.tool as ToolFunction;
   const tool: ToolFunction = async (...args) =>
     formatResult(await run(...args), format);

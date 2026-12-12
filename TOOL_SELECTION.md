@@ -8,6 +8,7 @@ The server has well over a hundred tools. Loading all of them into a model's con
 - [The selection syntax](#the-selection-syntax)
 - [Excluding tools](#excluding-tools)
 - [Dynamic mode](#dynamic-mode)
+- [Output schemas](#output-schemas)
 - [Output format](#output-format)
 - [Query parameters](#query-parameters)
 - [Headers](#headers)
@@ -175,8 +176,28 @@ With `fl_dynamic.inline_schemas`, the first 5 results of a search that has terms
 |---|---|
 | `dynamic[:1-3]` | Dynamic mode, see above |
 | `inline_schemas` | Search results carry input schemas |
+| `output_schemas` | Listed tools declare an output schema and return `structuredContent`, see [Output schemas](#output-schemas) |
 | `code` | Reserved. Not available in this server; requesting it is an error. |
 | `public`, `insiders` | Accepted, reserved for deployments that embed this server. No effect here. |
+
+## Output schemas
+
+With `fl_output_schemas`, each listed tool that returns JSON declares an `outputSchema`, and its result carries the same JSON as `structuredContent` next to the text. Use it for clients that run code over tools (code mode, programmatic tool calling) and type each tool's result from its output schema. Not every such client reads it.
+
+It is off by default because it roughly doubles the size of the tool list.
+
+| Selection | Result |
+|---|---|
+| `/mcp/core/fl_output_schemas` | `core`, with output schemas |
+| `/mcp/all/readonly/fl_output_schemas` | Every read-only tool, with output schemas |
+| `?features=output_schemas` | The same flag as a query parameter |
+| `serve --features output_schemas` | On for every connection |
+
+- Tools that return a file (`download-asset-backup`, `generate-archive`) and `get-tx-reference`, which returns documentation text, declare none.
+- A failed call is returned as an error with its message as text, without `structuredContent`.
+- `list-` and `search-` tools declare one only with the JSON format; with `f_csv` or `f_auto` their result may be CSV.
+- Tools reached through [dynamic mode](#dynamic-mode) declare none.
+- A result that does not match its schema is still returned; the server logs a warning. A successful result that is not JSON is given as its text.
 
 ## Output format
 
@@ -221,7 +242,7 @@ or use plain parameters, each taking a comma-separated list:
 | `exclude` | `x_` in its own component | `?exclude=destructive` |
 | `readonly` | `readonly` in its own component | `?readonly=true` |
 | `mode` | `fl_` for `dynamic`, `dynamic:<level>` | `?mode=dynamic:1` |
-| `features` | `fl_` for `inline_schemas` | `?features=inline_schemas` |
+| `features` | `fl_` for `inline_schemas`, `output_schemas` | `?features=inline_schemas` |
 | `format` | `f_` | `?format=auto` |
 
 Booleans accept `true`, `1`, `false`, `0`. Because the query continues the path, `/mcp/core?modules=video` is `core` plus `video`.
@@ -260,7 +281,7 @@ These are set by whoever starts the server and apply to every connection. A requ
 | Flag | Environment variable | Effect |
 |---|---|---|
 | `--limit <selection>` | `CLOUDINARY_MCP_LIMIT` | Tools and flags any request may select, in the selection syntax |
-| `--features <list>` | `CLOUDINARY_MCP_FEATURES` | Feature flags turned on for every request (`inline_schemas`) |
+| `--features <list>` | `CLOUDINARY_MCP_FEATURES` | Feature flags turned on for every request (`inline_schemas`, `output_schemas`) |
 | `--tool <name>` | | Serve only the named tools (repeatable) |
 | `--scope <scope>` | | Serve only tools whose scopes are all allowed |
 | `--tool-annotations <hints>` | | Serve only tools whose annotations match |
