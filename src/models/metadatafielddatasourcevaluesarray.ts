@@ -11,10 +11,20 @@ import {
 
 export type MetadataFieldDatasourceValuesArray = {
   values?: Array<MetadataFieldDatasourceValue> | undefined;
+  count?: number | undefined;
+  partial?: boolean | undefined;
 };
 
 export const MetadataFieldDatasourceValuesArray$zodSchema: z.ZodType<
   MetadataFieldDatasourceValuesArray
 > = z.object({
-  values: z.array(MetadataFieldDatasourceValue$zodSchema).optional(),
+  count: z.int().optional().describe(
+    "The number of active values in the datasource. Returned only when `partial` is true.",
+  ),
+  partial: z.boolean().optional().describe(
+    "Whether `values` holds only the values the request touched instead of the whole datasource. Returned only when true.",
+  ),
+  values: z.array(MetadataFieldDatasourceValue$zodSchema).optional().describe(
+    "The datasource values. After any datasource write on a cloud that turned on short replies (sorting and reordering included), and after a permanent delete on any cloud, only the values the request touched are returned and `partial` is true. A write that only sorts or reorders touches no values, so `values` is then empty.",
+  ),
 });

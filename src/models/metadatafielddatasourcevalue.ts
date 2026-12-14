@@ -4,10 +4,12 @@
  */
 
 import * as z from "zod";
+import { StateEnum, StateEnum$zodSchema } from "./stateenum.js";
 
 export type MetadataFieldDatasourceValue = {
   external_id?: string | undefined;
   value?: string | undefined;
+  state?: StateEnum | undefined;
 };
 
 export const MetadataFieldDatasourceValue$zodSchema: z.ZodType<
@@ -15,6 +17,9 @@ export const MetadataFieldDatasourceValue$zodSchema: z.ZodType<
 > = z.object({
   external_id: z.string().optional().describe(
     "The external ID of the datasource value.",
+  ),
+  state: StateEnum$zodSchema.optional().describe(
+    "The active or inactive state.",
   ),
   value: z.string().optional().describe("The value of the option."),
 });
