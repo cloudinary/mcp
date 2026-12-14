@@ -179,6 +179,7 @@ The MCP server supports the following environment variables:
 | `CLOUDINARY_MCP_APPS` | Override MCP Apps default (see [MCP Apps](#mcp-apps)) | No |
 | `CLOUDINARY_MCP_LIMIT` | Limit the tools any connection may select (see [Tool Selection](#tool-selection)) | No |
 | `CLOUDINARY_MCP_FEATURES` | Feature flags turned on for every connection (see [Tool Selection](#tool-selection)) | No |
+| `CLOUDINARY_MCP_MODE` | `dynamic`: serve every connection in dynamic mode, same as `--mode dynamic` (see [Tool Selection](#tool-selection)) | No |
 
 ### CLOUDINARY_URL Format
 

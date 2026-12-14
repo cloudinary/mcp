@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createConsoleLogger } from "../../src/mcp-server/console-logger.ts";
 import { ToolCatalog } from "../../src/mcp-server/selection/catalog.ts";
 import { SelectionError } from "../../src/mcp-server/selection/errors.ts";
@@ -8,6 +8,7 @@ import {
 } from "../../src/mcp-server/selection/policy.ts";
 import {
   createPolicy,
+  policyFromFlags,
   resolveSelection,
 } from "../../src/mcp-server/selection/server.ts";
 import { createMCPServer } from "../../src/mcp-server/server.ts";
@@ -168,6 +169,19 @@ describe("forced settings", () => {
       expect(r.dynamic).toEqual(r.tools);
     }
   });
+
+  test("dynamic mode is not served when the limit removes all of its tools", () => {
+    const r = serve("/mcp/core/all,fl_dynamic", { limit: "t_core/fl_dynamic" });
+    expect(r.mode).toBe("named");
+    expect(r.dynamic).toEqual([]);
+    expect(r.named).toEqual(serve("/mcp/t_core").tools);
+  });
+
+  test("a forced level stays dynamic under a limit", () => {
+    const r = serve("/mcp/core/all,fl_dynamic", { limit: "t_core", forcedLevel: 3 });
+    expect(r.mode).toBe("dynamic");
+    expect(r.dynamic).toEqual(r.tools);
+  });
 });
 
 describe("server filters as caps", () => {
@@ -212,5 +226,41 @@ describe("server filters as caps", () => {
   test("empty filters cap nothing", () => {
     const policy = createPolicy({ allowedTools: [], scopes: [], annotationFilter: {} });
     expect(resolveSelection(undefined, policy).tools).toEqual(catalog.toolNames);
+  });
+});
+
+describe("mode from the environment", () => {
+  const ENV = "CLOUDINARY_MCP_MODE";
+  const saved = process.env[ENV];
+  const resolve = (flags: Parameters<typeof policyFromFlags>[0]) =>
+    resolveSelection(new Request("http://localhost/mcp"), policyFromFlags(flags));
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env[ENV];
+    else process.env[ENV] = saved;
+  });
+
+  test("CLOUDINARY_MCP_MODE=dynamic serves dynamic mode at level 3", () => {
+    process.env[ENV] = " dynamic ";
+    const r = resolve({});
+    expect(r.mode).toBe("dynamic");
+    expect(r.level).toBe(3);
+  });
+
+  test("the --mode flag wins over the environment", () => {
+    process.env[ENV] = "bad";
+    expect(resolve({ mode: "dynamic" }).mode).toBe("dynamic");
+  });
+
+  test("an unknown value is refused", () => {
+    process.env[ENV] = "bad";
+    expect(() => policyFromFlags({})).toThrow(
+      'CLOUDINARY_MCP_MODE must be one of dynamic; got "bad".',
+    );
+  });
+
+  test("no flag and no environment serves named mode", () => {
+    delete process.env[ENV];
+    expect(resolve({}).mode).toBe("named");
   });
 });

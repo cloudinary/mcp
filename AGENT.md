@@ -50,7 +50,7 @@ To change what a generated tool looks like (name, description, parameters, annot
 |---|---|
 | `src/mcp-server/server.ts` | `createMCPServer` accepts `instructions` and `wrapTool`; wraps each tool with `wrapTool` before registering it; returns `toolMap` and `getClient` |
 | `src/mcp-server/flags.ts` | `limit` and `features` in `MCPServerFlags` |
-| `src/mcp-server/cli/serve/command.ts`, `cli/start/command.ts` | `--limit` and `--features` flags; `--mode` description |
+| `src/mcp-server/cli/serve/command.ts`, `cli/start/command.ts` | `--limit` and `--features` flags; `--mode` from `modeFlag` |
 | `src/mcp-server/cli/serve/impl.ts` | Builds the policy once; routes `/mcp` and `/mcp/*selection`; calls `rejectInvalidSelection`, then `createServerForRequest` |
 | `src/mcp-server/cli/start/impl.ts` | stdio and SSE servers are created with `createServerForRequest(undefined, ...)` and the policy |
 
@@ -70,7 +70,7 @@ Everything else about selection lives in `src/mcp-server/selection/`. New behavi
 | `dynamic.ts` | Dynamic mode: the search, describe and execute tools at levels 1-3 |
 | `format.ts` | CSV output for `list-*` and `search-*` tools |
 | `server.ts` | Glue: builds the policy from CLI flags, resolves a request, creates the MCP server |
-| `cli-flags.ts` | Definitions of `--limit` and `--features` |
+| `cli-flags.ts` | Definitions of `--mode`, `--limit` and `--features` |
 | `errors.ts` | `SelectionError` and its codes |
 | `index.ts` | Public exports for code that embeds the server |
 

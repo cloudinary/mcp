@@ -86,13 +86,20 @@ export class Policy {
     const tools = keep(requested.tools);
     const named = this.forcedLevel ? [] : keep(requested.named);
     const features = requested.features.filter((f) => this.allows(f));
+    const dynamic = this.forcedLevel ? tools : keep(requested.dynamic);
+    // Dynamic mode is not served when all of its tools were removed.
+    const mode = this.forcedLevel
+      ? "dynamic"
+      : requested.mode === "dynamic" && dynamic.length === 0
+      ? "named"
+      : requested.mode;
 
     return {
-      mode: this.forcedLevel ? "dynamic" : requested.mode,
+      mode,
       level: this.forcedLevel ?? requested.level,
       tools,
       named,
-      dynamic: this.forcedLevel ? tools : keep(requested.dynamic),
+      dynamic,
       public: requested.public && this.allows(PUBLIC_FLAG),
       format: requested.format,
       features: [...new Set([...features, ...this.features])],

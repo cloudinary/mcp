@@ -43,15 +43,30 @@ const SERVER_DYNAMIC_LEVEL: DynamicLevel = 3;
 
 const LIMIT_ENV = "CLOUDINARY_MCP_LIMIT";
 const FEATURES_ENV = "CLOUDINARY_MCP_FEATURES";
+const MODE_ENV = "CLOUDINARY_MCP_MODE";
+const SERVER_MODES = ["dynamic"] as const;
 
-// Builds the policy from the command line, with the limit and features also read from the environment.
+// Returns the server mode of the command line, or of the environment.
+function serverMode(flags: MCPServerFlags): MCPServerFlags["mode"] {
+  const mode = flags.mode ?? process.env[MODE_ENV]?.trim();
+  if (!mode) return undefined;
+  const known = SERVER_MODES.find((m) => m === mode);
+  if (!known) {
+    throw new Error(
+      `${MODE_ENV} must be one of ${SERVER_MODES.join(", ")}; got "${mode}".`,
+    );
+  }
+  return known;
+}
+
+// Builds the policy from the command line, with the limit, features and mode also read from the environment.
 export function policyFromFlags(flags: MCPServerFlags): Policy {
   const features = flags.features ?? process.env[FEATURES_ENV]?.split(",");
   return createPolicy({
     allowedTools: flags.tool,
     scopes: flags.scope,
     annotationFilter: buildAnnotationFilter(flags["tool-annotations"]),
-    dynamic: flags.mode === "dynamic",
+    dynamic: serverMode(flags) === "dynamic",
   }, {
     limit: flags.limit ?? process.env[LIMIT_ENV],
     features: features?.map((f) => f.trim()).filter(Boolean),

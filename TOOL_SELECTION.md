@@ -285,7 +285,7 @@ These are set by whoever starts the server and apply to every connection. A requ
 | `--tool <name>` | | Serve only the named tools (repeatable) |
 | `--scope <scope>` | | Serve only tools whose scopes are all allowed |
 | `--tool-annotations <hints>` | | Serve only tools whose annotations match |
-| `--mode dynamic` | | Serve every connection in dynamic mode, level 3 |
+| `--mode dynamic` | `CLOUDINARY_MCP_MODE=dynamic` | Serve every connection in dynamic mode, level 3 |
 
 A command-line flag takes priority over its environment variable. All of these combine: a tool is served only if every one of them allows it.
 
@@ -307,6 +307,7 @@ npx @cloudinary/mcp start --limit core/readonly
 - A request that asks for a tool outside the limit does not get an error; the tool is simply not there. `/mcp/all` on a server limited to `core/x_destructive` serves `core` without its deleting tools.
 - If the limit names flags, those are the only flags a request may use. `--limit all/fl_dynamic:2` allows dynamic mode at level 2 only; a request for `fl_dynamic:1` gets `mode_not_available`, and `inline_schemas` is ignored. A limit without flags leaves the flags open.
 - A limit does not turn dynamic mode on. It only allows it. Use `--mode dynamic` to force it.
+- Dynamic mode is not served when the limit removes all of its tools.
 - A limit cannot set an output format.
 - An invalid limit stops the server at start-up.
 

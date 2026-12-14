@@ -1,5 +1,5 @@
 /*
- * Stricli flag definitions for --limit and --features. Shared between start/serve commands.
+ * Stricli flag definitions for --mode, --limit and --features. Shared between start/serve commands.
  */
 
 export const limitFlag = {
@@ -16,4 +16,12 @@ export const featuresFlag = {
     "Turn feature flags on for every request (comma-separated, e.g. inline_schemas). Env: CLOUDINARY_MCP_FEATURES.",
   optional: true as const,
   parse: (value: string) => value.split(",").map((f) => f.trim()),
+};
+
+export const modeFlag = {
+  kind: "enum" as const,
+  brief:
+    "Server mode (dynamic: expose search_tools, describe_tool and execute instead of individual tools). Env: CLOUDINARY_MCP_MODE.",
+  values: ["dynamic"] as const,
+  optional: true as const,
 };

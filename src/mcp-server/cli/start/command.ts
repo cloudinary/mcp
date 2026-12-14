@@ -10,7 +10,7 @@ import { ServerRegion } from "../../../lib/config.js";
 import { mcpAppsFlag } from "../../apps/cli-flag.js";
 import { consoleLoggerLevels } from "../../console-logger.js";
 import { mcpScopes } from "../../scopes.js";
-import { featuresFlag, limitFlag } from "../../selection/cli-flags.js";
+import { featuresFlag, limitFlag, modeFlag } from "../../selection/cli-flags.js";
 
 export const startCommand = buildCommand({
   loader: async () => {
@@ -41,13 +41,7 @@ export const startCommand = buildCommand({
           return z.string().parse(value);
         },
       },
-      mode: {
-        kind: "enum",
-        brief:
-          "Server mode (dynamic: expose search_tools, describe_tool and execute instead of individual tools)",
-        values: ["dynamic"],
-        optional: true,
-      },
+      mode: modeFlag,
       "tool-annotations": {
         kind: "parsed",
         brief:
