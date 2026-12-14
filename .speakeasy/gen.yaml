@@ -1,5 +1,6 @@
 configVersion: 2.0.0
 generation:
+  repoUrl: https://github.com/cloudinary/mcp.git
   sdkClassName: Cloudinary
   maintainOpenAPIOrder: true
   usageSnippets:
@@ -16,6 +17,7 @@ generation:
     sharedNestedComponentsJan2026: false
     nameOverrideFeb2026: false
     openSingleValueEnumsOct2026: false
+    binaryContentMediaTypeDec2026: false
   auth:
     oAuth2ClientCredentialsEnabled: true
     oAuth2PasswordEnabled: true
@@ -83,7 +85,7 @@ mcp-typescript:
     description: Cloudinary MCP Server
     display_name: Cloudinary
     documentation: https://cloudinary.com/documentation/cloudinary_llm_mcp
-    homepage: https://github.com/cloudinary/cloudinary-mcp
+    homepage: https://github.com/cloudinary/mcp
     icon: icon.png
     keywords:
       - cloudinary
@@ -99,7 +101,7 @@ mcp-typescript:
       - https://cloudinary.com/privacy
     repository:
       type: git
-      url: https://github.com/cloudinary/cloudinary-mcp.git
+      url: https://github.com/cloudinary/mcp.git
     user_config:
       api_key:
         description: Your Cloudinary API key. Found in Dashboard → Settings → Access Keys.

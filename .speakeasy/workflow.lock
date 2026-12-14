@@ -1,18 +1,18 @@
-speakeasyVersion: 1.813.4
+speakeasyVersion: 1.814.4
 sources:
     Cloudinary-MCP-OAS:
         sourceNamespace: cloudinary-mcp-oas
-        sourceRevisionDigest: sha256:6a16aae060621dd40eaedd44dd141995695f90b7cfb9bfccddf327e06c49a18e
-        sourceBlobDigest: sha256:a03169d721fe44f6fd3acc2cb8404ff9aad773001f0dfe48162d9e63d984dd9a
+        sourceRevisionDigest: sha256:141ce6a9820b9413385593e6114e6925dd5175cb7b5d7f5b688f2c8ba6d3c7ce
+        sourceBlobDigest: sha256:a8159ea86b82c11ff581bd220a6a29d78750a3dbed2033d27366ff913e0e39bd
         tags:
             - latest
-            - 0.7.11
+            - 0.7.15
 targets:
     cloudinary-mcp:
         source: Cloudinary-MCP-OAS
         sourceNamespace: cloudinary-mcp-oas
-        sourceRevisionDigest: sha256:6a16aae060621dd40eaedd44dd141995695f90b7cfb9bfccddf327e06c49a18e
-        sourceBlobDigest: sha256:a03169d721fe44f6fd3acc2cb8404ff9aad773001f0dfe48162d9e63d984dd9a
+        sourceRevisionDigest: sha256:141ce6a9820b9413385593e6114e6925dd5175cb7b5d7f5b688f2c8ba6d3c7ce
+        sourceBlobDigest: sha256:a8159ea86b82c11ff581bd220a6a29d78750a3dbed2033d27366ff913e0e39bd
 workflow:
     workflowVersion: 1.0.0
     speakeasyVersion: latest
@@ -33,6 +33,7 @@ workflow:
                 - location: https://cloudinary.github.io/api-schemas/asset-management/overlays/remove-callback-param-overlay.yml
                 - location: https://cloudinary.github.io/api-schemas/structured-metadata/overlays/metadata_rules_overlay.yml
                 - location: https://cloudinary.github.io/api-schemas/overlays/empty-objects-passthrough-overlay.yml
+                - location: https://cloudinary.github.io/api-schemas/asset-management/overlays/mcp-tool-annotations-overlay.yml
             registry:
                 location: registry.speakeasyapi.dev/cloudinary/cloudinary/cloudinary-mcp-oas
     targets:

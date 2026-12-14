@@ -2,108 +2,53 @@
  * Tool grouping data: modules, sub-modules and presets.
  */
 
-const collections = [
-  "add-collection-assets",
-  "create-collection",
-  "delete-collection",
-  "get-collection",
-  "get-collection-public-page",
-  "list-collection-assets",
-  "list-collection-public-pages",
-  "list-collections",
-  "publish-collection",
-  "remove-collection-assets",
-  "unpublish-collection-public-page",
-  "update-collection",
-  "update-collection-public-page",
-];
-
-const generation = ["generate-image", "generate-image-from-images"];
-
-const generationTasks = ["get-generation-task"];
-
-const videoGenerate = ["generate-video-from-image", "get-video-generation-job"];
-
-const imageToVideoPrompts = [
-  "create-image-to-video-prompt",
-  "delete-image-to-video-prompt",
-  "get-image-to-video-prompt",
-  "list-image-to-video-prompts",
-  "update-image-to-video-prompt",
-];
-
-// Module -> sub-module -> tool names. A tool may appear in several modules.
+// Module -> sub-module -> tool names. A tool is in one sub-module.
 export const MODULES: Record<string, Record<string, string[]>> = {
-  "asset-management": {
+  assets: {
     upload: ["upload-asset", "sign-upload"],
-    assets: [
+    manage: [
       "asset-rename",
       "asset-update",
       "delete-asset",
-      "delete-derived-assets",
-      "download-asset-backup",
-      "generate-archive",
       "get-asset-details",
-      "get-tx-reference",
       "list-files",
       "list-images",
-      "list-tags",
       "list-videos",
-      "transform-asset",
     ],
-    asset_metadata: [
+    metadata: [
       "manage-asset-context",
       "manage-asset-metadata",
       "manage-asset-tags",
+      "list-tags",
     ],
-    asset_relations: ["create-asset-relations", "delete-asset-relations"],
+    relations: ["create-asset-relations", "delete-asset-relations"],
     folders: ["create-folder", "delete-folder", "move-folder", "search-folders"],
     search: ["search-assets", "visual-search-assets"],
-    usage: ["get-usage-details"],
-    collections,
-    generation,
-    tasks: generationTasks,
-    video_generate: videoGenerate,
-    image_to_video_prompts: imageToVideoPrompts,
+    export: ["download-asset-backup", "generate-archive"],
   },
-  "environment-config": {
-    upload_presets: [
-      "create-upload-preset",
-      "delete-upload-preset",
-      "get-upload-preset-details",
-      "list-upload-presets",
-      "update-upload-preset",
+  collections: {
+    manage: [
+      "create-collection",
+      "delete-collection",
+      "get-collection",
+      "list-collections",
+      "update-collection",
     ],
-    upload_mappings: [
-      "create-upload-mapping",
-      "delete-upload-mapping",
-      "list-upload-mappings",
-      "update-upload-mapping",
+    assets: [
+      "add-collection-assets",
+      "list-collection-assets",
+      "remove-collection-assets",
     ],
-    streaming_profiles: [
-      "create-streaming-profile",
-      "delete-streaming-profile",
-      "get-streaming-profile",
-      "list-streaming-profiles",
-      "update-streaming-profile",
-    ],
-    transformations: [
-      "create-transformation",
-      "delete-transformation",
-      "get-transformation-details",
-      "list-transformations",
-      "update-transformation",
-    ],
-    triggers: [
-      "create-trigger",
-      "delete-trigger",
-      "list-triggers",
-      "test-trigger",
-      "update-trigger",
+    "public-pages": [
+      "get-collection-public-page",
+      "list-collection-public-pages",
+      "publish-collection",
+      "unpublish-collection-public-page",
+      "update-collection-public-page",
     ],
   },
   "structured-metadata": {
-    metadata_fields: [
+    fields: [
       "create-metadata-field",
       "delete-metadata-datasource-values",
       "delete-metadata-field",
@@ -112,15 +57,36 @@ export const MODULES: Record<string, Record<string, string[]>> = {
       "update-metadata-datasource-values",
       "update-metadata-field",
     ],
-    metadata_rules: [
+    rules: [
       "create-metadata-rule",
       "delete-metadata-rule",
       "list-metadata-rules",
       "update-metadata-rule",
     ],
   },
+  transformations: {
+    delivery: ["transform-asset", "get-tx-reference", "delete-derived-assets"],
+    named: [
+      "create-transformation",
+      "delete-transformation",
+      "get-transformation-details",
+      "list-transformations",
+      "update-transformation",
+    ],
+  },
+  generation: {
+    image: ["generate-image", "generate-image-from-images", "get-generation-task"],
+    video: ["generate-video-from-image", "get-video-generation-job"],
+    "video-prompts": [
+      "create-image-to-video-prompt",
+      "delete-image-to-video-prompt",
+      "get-image-to-video-prompt",
+      "list-image-to-video-prompts",
+      "update-image-to-video-prompt",
+    ],
+  },
   analysis: {
-    analysis: [
+    image: [
       "analyze-ai-vision-general",
       "analyze-ai-vision-moderation",
       "analyze-ai-vision-tagging",
@@ -136,22 +102,12 @@ export const MODULES: Record<string, Record<string, string[]>> = {
       "analyze-shop-classifier",
       "analyze-unidet",
       "analyze-watermark-detection",
+      "tasks-get-status",
     ],
-    tasks: ["tasks-get-status"],
-  },
-  "media-generation": {
-    generation,
-    tasks: generationTasks,
+    video: ["analyze-video", "get-video-analysis-job"],
   },
   video: {
-    video_canvas: [
-      "create-canvas-applet",
-      "delete-canvas-applet",
-      "get-canvas-applet",
-      "list-canvas-applets",
-      "replace-canvas-applet",
-    ],
-    live_stream: [
+    "live-streams": [
       "activate-live-stream",
       "create-live-stream",
       "create-live-stream-output",
@@ -169,19 +125,53 @@ export const MODULES: Record<string, Record<string, string[]>> = {
       "update-live-stream",
       "update-live-stream-output",
     ],
-    video_generate: videoGenerate,
-    image_to_video_prompts: imageToVideoPrompts,
-    ai_video_analysis: ["analyze-video", "get-video-analysis-job"],
-    video_elements: [
+    canvas: [
+      "create-canvas-applet",
+      "delete-canvas-applet",
+      "get-canvas-applet",
+      "list-canvas-applets",
+      "replace-canvas-applet",
+    ],
+    elements: [
       "delete-video-elements",
       "list-video-elements",
       "upload-video-element",
     ],
+    "streaming-profiles": [
+      "create-streaming-profile",
+      "delete-streaming-profile",
+      "get-streaming-profile",
+      "list-streaming-profiles",
+      "update-streaming-profile",
+    ],
+  },
+  settings: {
+    "upload-presets": [
+      "create-upload-preset",
+      "delete-upload-preset",
+      "get-upload-preset-details",
+      "list-upload-presets",
+      "update-upload-preset",
+    ],
+    "upload-mappings": [
+      "create-upload-mapping",
+      "delete-upload-mapping",
+      "list-upload-mappings",
+      "update-upload-mapping",
+    ],
+    triggers: [
+      "create-trigger",
+      "delete-trigger",
+      "list-triggers",
+      "test-trigger",
+      "update-trigger",
+    ],
+    usage: ["get-usage-details"],
   },
 };
 
-// Preset -> tool names. The "all" preset is implicit.
-export const PRESETS: Record<string, string[]> = {
+// Preset -> tool names, or a selection in the path syntax. The "all" preset is implicit.
+export const PRESETS: Record<string, string[] | string> = {
   core: [
     "upload-asset",
     "sign-upload",
@@ -225,10 +215,25 @@ export const PRESETS: Record<string, string[]> = {
     "generate-video-from-image",
     "get-video-generation-job",
   ],
+  // The core tools listed, every other tool through the dynamic tools.
+  default: "t_core/t_all,fl_dynamic",
+  // The connectors listed in the Claude and ChatGPT directories.
+  claude: "t_core,x_generation",
+  chatgpt: "t_core",
+  // The tools of each server that preceded this one.
+  "asset-management":
+    "m_assets/m_collections/m_transformations:delivery/m_generation:image/m_generation:video/m_settings:usage",
+  "environment-config":
+    "m_transformations:named/m_video:streaming-profiles/m_settings:upload-presets/m_settings:upload-mappings/m_settings:triggers",
+  "structured-metadata": "m_structured-metadata",
+  analysis: "m_analysis:image",
+  "media-generation": "m_generation:image",
+  video:
+    "m_generation:video/m_generation:video-prompts/m_analysis:video/m_video:live-streams/m_video:canvas/m_video:elements",
 };
 
 // Old tool names still accepted in a selection, mapped to the current name.
 export const ALIASES: Record<string, string> = {};
 
 export const ALL_PRESET = "all";
-export const DEFAULT_PRESET = "core";
+export const DEFAULT_PRESET = "default";

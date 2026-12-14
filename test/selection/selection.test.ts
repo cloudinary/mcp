@@ -26,8 +26,8 @@ function errorOf(fn: () => unknown): SelectionError {
 
 const tier = (name: string) => catalog.get(name)?.tier;
 const sorted = (names: string[]) => [...names].sort();
-const core = sorted(PRESETS["core"] ?? []);
-const am = sorted(Object.values(MODULES["asset-management"] ?? {}).flat());
+const core = sorted(PRESETS["core"] as string[]);
+const assets = sorted(Object.values(MODULES["assets"] ?? {}).flat());
 const analysis = sorted(Object.values(MODULES["analysis"] ?? {}).flat());
 
 describe("catalog", () => {
@@ -42,7 +42,8 @@ describe("catalog", () => {
     const grouped = Object.values(MODULES).flatMap((subs) =>
       Object.values(subs).flat()
     );
-    for (const name of [...grouped, ...Object.values(PRESETS).flat()]) {
+    const listed = Object.values(PRESETS).filter(Array.isArray).flat();
+    for (const name of [...grouped, ...listed]) {
       expect(catalog.get(name)).toBeDefined();
     }
   });
@@ -59,32 +60,34 @@ describe("catalog", () => {
 });
 
 describe("deck URLs", () => {
-  test("/mcp is core", () => {
+  test("/mcp is default: core listed, the rest dynamic", () => {
     const r = resolve("/mcp");
-    expect(r.mode).toBe("named");
-    expect(sorted(r.tools)).toEqual(core);
+    expect(r).toEqual(resolve("/mcp/t_default"));
+    expect(r.mode).toBe("dynamic");
+    expect(sorted(r.named)).toEqual(core);
+    expect(r.dynamic.length).toBe(86);
   });
 
   test("two modules are a union", () => {
-    const r = resolve("/mcp/m_asset-management/m_analysis");
-    expect(sorted(r.tools)).toEqual(sorted([...am, ...analysis]));
+    const r = resolve("/mcp/m_assets/m_analysis");
+    expect(sorted(r.tools)).toEqual(sorted([...assets, ...analysis]));
   });
 
   test("an exclude only affects its own component", () => {
-    const r = resolve("/mcp/m_asset-management,x_destructive/m_analysis");
+    const r = resolve("/mcp/m_assets,x_destructive/m_analysis");
     expect(r.tools).not.toContain("delete-asset");
-    expect(r.tools).toContain("upload-asset");
+    expect(r.tools).toContain("create-folder");
     expect(sorted(r.tools.filter((n) => analysis.includes(n))))
       .toEqual(analysis);
   });
 
   test("sub-module with x_write leaves read-only tools", () => {
-    const r = resolve("/mcp/m_asset-management:folders,x_write");
+    const r = resolve("/mcp/m_assets:folders,x_write");
     expect(r.tools).toEqual(["search-folders"]);
   });
 
   test("several excludes in one component", () => {
-    const r = resolve("/mcp/m_asset-management,x_collections,x_destructive");
+    const r = resolve("/mcp/t_asset-management,x_collections,x_destructive");
     expect(r.tools).not.toContain("list-collections");
     expect(r.tools.some((n) => tier(n) === "destructive")).toBe(false);
     expect(r.tools).toContain("search-assets");
@@ -98,7 +101,7 @@ describe("deck URLs", () => {
   test("a dropped preset is an error listing the valid ones", () => {
     const e = errorOf(() => resolve("/mcp/t_dam-editor/op_generate-image"));
     expect(e.code).toBe("unknown_preset");
-    expect(e.valid).toEqual(["core", "all"]);
+    expect(e.valid).toEqual([...Object.keys(PRESETS), "all"]);
   });
 
   test("all tools in dynamic mode", () => {
@@ -108,9 +111,9 @@ describe("deck URLs", () => {
   });
 
   test("a module in dynamic mode", () => {
-    const r = resolve("/mcp/m_asset-management/fl_dynamic");
+    const r = resolve("/mcp/m_assets/fl_dynamic");
     expect(r.mode).toBe("dynamic");
-    expect(sorted(r.tools)).toEqual(am);
+    expect(sorted(r.tools)).toEqual(assets);
   });
 
   test("code mode is parsed and not served here", () => {
@@ -222,7 +225,7 @@ describe("per-component dynamic", () => {
     const r = resolve("/mcp/m_video,fl_dynamic");
     expect(r.mode).toBe("dynamic");
     expect(r.named).toEqual([]);
-    expect(r.dynamic.length).toBe(33);
+    expect(r.dynamic.length).toBe(29);
   });
 
   test("named mode has no dynamic tools", () => {
@@ -233,7 +236,7 @@ describe("per-component dynamic", () => {
   });
 
   test("excludes apply to the dynamic component and to all", () => {
-    const r = resolve("/mcp/t_core/t_all,fl_dynamic,x_video_canvas/x_destructive");
+    const r = resolve("/mcp/t_core/t_all,fl_dynamic,x_video:canvas/x_destructive");
     expect(r.dynamic).not.toContain("list-canvas-applets");
     expect(r.tools.some((n) => tier(n) === "destructive")).toBe(false);
     expect(r.named).not.toContain("delete-asset");
@@ -259,7 +262,7 @@ describe("per-component dynamic", () => {
 });
 
 describe("other forms", () => {
-  const path = "/mcp/m_asset-management,x_destructive/m_analysis";
+  const path = "/mcp/m_assets,x_destructive/m_analysis";
   const expected = () => resolve(path).tools;
 
   test("select query", () => {
@@ -272,20 +275,20 @@ describe("other forms", () => {
   });
 
   test("percent-encoded separators are decoded", () => {
-    const r = resolve("/mcp/m_asset-management%2Cx_destructive%2Fm_analysis");
+    const r = resolve("/mcp/m_assets%2Cx_destructive%2Fm_analysis");
     expect(r.tools).toEqual(expected());
-    expect(resolve("/mcp/m_asset-management%3Afolders").tools)
-      .toEqual(resolve("/mcp/m_asset-management:folders").tools);
+    expect(resolve("/mcp/m_assets%3Afolders").tools)
+      .toEqual(resolve("/mcp/m_assets:folders").tools);
   });
 
   test("component order does not matter", () => {
-    const r = resolve("/mcp/m_analysis/x_destructive,m_asset-management");
+    const r = resolve("/mcp/m_analysis/x_destructive,m_assets");
     expect(r.tools).toEqual(expected());
   });
 
   test("plain query is flat: an exclude applies to everything", () => {
     const r = resolve(
-      "/mcp?modules=asset-management,environment-config&exclude=destructive",
+      "/mcp?modules=assets,settings&exclude=destructive",
     );
     expect(r.tools).toContain("list-upload-presets");
     expect(r.tools.some((n) => tier(n) === "destructive")).toBe(false);
@@ -318,18 +321,19 @@ describe("other forms", () => {
 
   test("a header exclude narrows the default", () => {
     const r = resolve("/mcp", { "cloudinary-readonly": "true" });
-    expect(sorted(r.tools)).toEqual(core.filter((n) => tier(n) === "read"));
+    expect(sorted(r.named)).toEqual(core.filter((n) => tier(n) === "read"));
+    expect(r.tools.every((n) => tier(n) === "read")).toBe(true);
   });
 
   test("a trailing slash is ignored", () => {
-    expect(sorted(resolve("/mcp/").tools)).toEqual(core);
+    expect(sorted(resolve("/mcp/").named)).toEqual(core);
   });
 });
 
 describe("errors", () => {
   const cases: Array<[string, string, Record<string, string>?]> = [
     ["/mcp/m_nope", "unknown_module"],
-    ["/mcp/m_asset-management:nope", "unknown_submodule"],
+    ["/mcp/m_assets:nope", "unknown_submodule"],
     ["/mcp/t_nope", "unknown_preset"],
     ["/mcp/op_nope", "unknown_tool"],
     ["/mcp/t_all,x_nope", "unknown_exclude"],
@@ -359,7 +363,7 @@ describe("errors", () => {
 
 describe("executeTier", () => {
   const selected = new Map(
-    ["search-assets", "upload-asset", "delete-asset", "get-tx-reference"].map((name) => {
+    ["search-assets", "create-folder", "delete-asset", "get-tx-reference"].map((name) => {
       const entry = catalog.get(name);
       if (!entry) throw new Error(name);
       return [name, entry] as const;
@@ -384,7 +388,7 @@ describe("executeTier", () => {
   }
 
   test("execute_read refuses a write tool", async () => {
-    const { result, sdkCalls } = await run("read", "upload-asset");
+    const { result, sdkCalls } = await run("read", "create-folder");
     expect(result.isError).toBe(true);
     expect(sdkCalls).toBe(0);
   });

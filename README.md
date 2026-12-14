@@ -32,9 +32,9 @@ The MCP server requires Node.js 20.19.0 or later.
 <details>
 <summary>Claude Desktop</summary>
 
-Install the MCP server as a Desktop Extension using the pre-built [`mcp-server.mcpb`](https://github.com/cloudinary/cloudinary-mcp/releases/download/v0.1.0/mcp-server.mcpb) file:
+Install the MCP server as a Desktop Extension using the pre-built [`mcp-server.mcpb`](./mcp-server.mcpb) file:
 
-Simply drag and drop the [`mcp-server.mcpb`](https://github.com/cloudinary/cloudinary-mcp/releases/download/v0.1.0/mcp-server.mcpb) file onto Claude Desktop to install the extension.
+Simply drag and drop the [`mcp-server.mcpb`](./mcp-server.mcpb) file onto Claude Desktop to install the extension.
 
 The MCP bundle package includes the MCP server and all necessary configuration. Once installed, the server will be available without additional setup.
 
@@ -369,7 +369,7 @@ The MCP server exposes Cloudinary's APIs as tools: asset management, upload and 
 
 The server has well over a hundred tools. You choose which ones a connection gets.
 
-**HTTP (`serve`)**: put the selection in the URL. With no selection you get `core`, the tools for everyday asset work.
+**HTTP (`serve`)**: put the selection in the URL. With no selection you get `default`: the tools for everyday asset work are listed, and every other tool is reached through a few search-and-execute tools.
 
 ```bash
 npx @cloudinary/mcp serve   # http://localhost:2718/mcp
@@ -377,18 +377,19 @@ npx @cloudinary/mcp serve   # http://localhost:2718/mcp
 
 | URL | Tools |
 |-----|-------|
-| `/mcp` | `core` (default) |
+| `/mcp` | The `default` preset |
+| `/mcp/core` | The everyday tools, listed, and nothing else |
 | `/mcp/all` | Every tool |
-| `/mcp/video` | One module |
+| `/mcp/settings` | One module |
 | `/mcp/core/video` | Several groups |
-| `/mcp/asset-management:folders` | One part of a module |
+| `/mcp/assets:folders` | One part of a module |
 | `/mcp/op_upload-asset/op_search-assets` | Single tools |
 | `/mcp/all/readonly` | Read-only tools |
 | `/mcp/core/x_destructive` | Everything in `core` that does not delete |
 | `/mcp/all/fl_dynamic` | Every tool, through a few search-and-execute tools (see [Progressive Discovery](#progressive-discovery)) |
 | `/mcp/core/f_auto` | List results as CSV when that is smaller |
 
-Modules: `asset-management`, `environment-config`, `structured-metadata`, `analysis`, `media-generation`, `video`. Names ignore case and treat `_` and `-` as the same. A name that does not exist returns HTTP 400 with the valid names.
+Modules: `assets`, `collections`, `structured-metadata`, `transformations`, `generation`, `analysis`, `video`, `settings`. Each server that preceded this one has a preset with its tools: `asset-management`, `environment-config`, `structured-metadata`, `analysis`, `media-generation`, `video`. Names ignore case and treat `_` and `-` as the same. A name that does not exist returns HTTP 400 with the valid names.
 
 The same selection can be sent as query parameters (`/mcp?modules=video&readonly=true`) or headers (`cloudinary-modules: video`).
 
@@ -458,7 +459,7 @@ Signs Upload API parameters with your API key and secret, so a file on the user'
 
 Requires an API key and secret; it is not available with OAuth authentication.
 
-<!-- Start Progressive Discovery [dynamic-mode] -->
+<!-- No Progressive Discovery [dynamic-mode] -->
 ## Progressive Discovery
 
 MCP servers with many tools can bloat LLM context windows, leading to increased token usage and tool confusion. Dynamic mode solves this by exposing only a small set of meta-tools that let agents progressively discover and invoke tools on demand.
@@ -507,8 +508,7 @@ On the HTTP server, a connection can also ask for dynamic mode itself, and choos
 | `/mcp/all/fl_dynamic` | `search_tools`, `describe_tool`, `execute_read`, `execute_write`, `execute_destructive` |
 | `/mcp/all/fl_dynamic:3` | `search_tools`, `describe_tool`, `execute` |
 
-`/mcp/core/video,fl_dynamic` lists the `core` tools directly and serves the `video` tools through the meta-tools. See the [Tool Selection Guide](TOOL_SELECTION.md#dynamic-mode).
-<!-- End Progressive Discovery [dynamic-mode] -->
+`/mcp/core/video,fl_dynamic` lists the `core` tools directly and serves the `video` tools through the meta-tools. The default, `/mcp`, does the same with every tool outside `core`. See the [Tool Selection Guide](TOOL_SELECTION.md#dynamic-mode).
 
 # Development
 
@@ -523,8 +523,8 @@ On the HTTP server, a connection can also ask for dynamic mode itself, and choos
 
 ```bash
 # Clone the repository
-git clone https://github.com/cloudinary/cloudinary-mcp.git
-cd cloudinary-mcp
+git clone https://github.com/cloudinary/mcp.git
+cd mcp
 
 # Install dependencies
 npm install
@@ -539,7 +539,7 @@ npm start
 ### Project Structure
 
 ```ini
-cloudinary-mcp/
+mcp/
 ├── src/
 │   ├── hooks/              # SDK hooks (manual)
 │   │   ├── cloudConfig.ts          # CLOUDINARY_URL & env parsing

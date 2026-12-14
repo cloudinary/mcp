@@ -14,7 +14,7 @@
     }
   ],
   "repository": {
-    "url": "https://github.com/cloudinary/cloudinary-mcp",
+    "url": "https://github.com/cloudinary/mcp",
     "source": "github"
   },
   "version": "0.1.0",
@@ -49,7 +49,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "docker.io/cloudinary/cloudinary-mcp:0.1.0",
+      "identifier": "docker.io/cloudinary/mcp:0.1.0",
       "transport": {
         "type": "stdio"
       },

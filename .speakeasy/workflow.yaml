@@ -17,6 +17,7 @@ sources:
             - location: https://cloudinary.github.io/api-schemas/asset-management/overlays/remove-callback-param-overlay.yml
             - location: https://cloudinary.github.io/api-schemas/structured-metadata/overlays/metadata_rules_overlay.yml
             - location: https://cloudinary.github.io/api-schemas/overlays/empty-objects-passthrough-overlay.yml
+            - location: https://cloudinary.github.io/api-schemas/asset-management/overlays/mcp-tool-annotations-overlay.yml
         registry:
             location: registry.speakeasyapi.dev/cloudinary/cloudinary/cloudinary-mcp-oas
 targets:

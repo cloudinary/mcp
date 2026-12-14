@@ -26,11 +26,12 @@ describe("plain words", () => {
   const same: [string, string][] = [
     ["/mcp/all", "/mcp/t_all"],
     ["/mcp/core", "/mcp/t_core"],
-    ["/mcp/video", "/mcp/m_video"],
-    ["/mcp/video:live_stream", "/mcp/m_video:live_stream"],
+    ["/mcp/video", "/mcp/t_video"],
+    ["/mcp/settings", "/mcp/m_settings"],
+    ["/mcp/video:live_streams", "/mcp/m_video:live-streams"],
     ["/mcp/all/readonly", "/mcp/t_all/x_write"],
-    ["/mcp/video,readonly/core", "/mcp/m_video,x_write/t_core"],
-    ["/mcp/core/analysis,fl_dynamic", "/mcp/t_core/m_analysis,fl_dynamic"],
+    ["/mcp/video,readonly/core", "/mcp/t_video,x_write/t_core"],
+    ["/mcp/core/analysis,fl_dynamic", "/mcp/t_core/t_analysis,fl_dynamic"],
     ["/mcp?select=all/readonly", "/mcp/t_all/x_write"],
   ];
   for (const [words, prefixed] of same) {
@@ -59,19 +60,22 @@ describe("plain words", () => {
     expect(() => new ToolCatalog(defs, { "x-ray": modules.m }, {})).toThrow(
       "Reserved group names: x-ray",
     );
-    expect(() => new ToolCatalog(defs, modules, { M: [] })).toThrow(
-      "read as the same name",
+    expect(() => new ToolCatalog(defs, modules, { write: [] })).toThrow(
+      "Reserved group names: write",
     );
+    expect(() => new ToolCatalog(defs, modules, { a_b: [], "A-B": [] }))
+      .toThrow("read as the same name");
+    expect(() => new ToolCatalog(defs, modules, { M: [] })).not.toThrow();
   });
 });
 
 describe("forgiving names", () => {
   const same: [string, string][] = [
     ["/mcp/T_Core", "/mcp/t_core"],
-    ["/mcp/m_Asset_Management", "/mcp/m_asset-management"],
-    ["/mcp/m_video:live-stream", "/mcp/m_video:live_stream"],
+    ["/mcp/t_Asset_Management", "/mcp/t_asset-management"],
+    ["/mcp/m_video:Live_Streams", "/mcp/m_video:live-streams"],
     ["/mcp/op_upload_asset", "/mcp/op_upload-asset"],
-    ["/mcp/t_all,x_Upload-Presets", "/mcp/t_all,x_upload_presets"],
+    ["/mcp/t_all,x_Settings:Upload_Presets", "/mcp/t_all,x_settings:upload-presets"],
     ["/mcp/t_all/X_WRITE", "/mcp/t_all/x_write"],
     ["/mcp/t_all/ReadOnly", "/mcp/t_all/x_write"],
     ["/mcp/t_all/FL_Dynamic", "/mcp/t_all/fl_dynamic"],

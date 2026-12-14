@@ -6,14 +6,17 @@ import type {
   Request as ExpressRequest,
   Response as ExpressResponse,
 } from "express";
-import type { MCPServerFlags } from "../flags.js";
 import { instructions } from "../server-info.js";
-import { createMCPServer } from "../server.js";
 import { buildAnnotationFilter } from "../tools.js";
 import { type CatalogEntry, ToolCatalog } from "./catalog.js";
 import { dynamicInstructions, registerDynamicMode } from "./dynamic.js";
 import { SelectionError } from "./errors.js";
 import { withFormat } from "./format.js";
+import {
+  createServer,
+  type SelectionFlags,
+  type ServerDeps,
+} from "./generated.js";
 import { declareOutputSchemas, withStructuredContent } from "./output.js";
 import { Policy, type PolicyOptions } from "./policy.js";
 import {
@@ -24,8 +27,6 @@ import {
   type ResolvedSelection,
   Selection,
 } from "./selection.js";
-
-type ServerDeps = Parameters<typeof createMCPServer>[0];
 
 // The serve filters that a policy takes over.
 type ServerFilters = Pick<
@@ -47,7 +48,7 @@ const MODE_ENV = "CLOUDINARY_MCP_MODE";
 const SERVER_MODES = ["dynamic"] as const;
 
 // Returns the server mode of the command line, or of the environment.
-function serverMode(flags: MCPServerFlags): MCPServerFlags["mode"] {
+function serverMode(flags: SelectionFlags): SelectionFlags["mode"] {
   const mode = flags.mode ?? process.env[MODE_ENV]?.trim();
   if (!mode) return undefined;
   const known = SERVER_MODES.find((m) => m === mode);
@@ -60,7 +61,7 @@ function serverMode(flags: MCPServerFlags): MCPServerFlags["mode"] {
 }
 
 // Builds the policy from the command line, with the limit, features and mode also read from the environment.
-export function policyFromFlags(flags: MCPServerFlags): Policy {
+export function policyFromFlags(flags: SelectionFlags): Policy {
   const features = flags.features ?? process.env[FEATURES_ENV]?.split(",");
   return createPolicy({
     allowedTools: flags.tool,
@@ -133,12 +134,12 @@ export function createServerForRequest(
     },
   };
   if (mode === "named") {
-    const created = createMCPServer(selected);
+    const created = createServer(selected);
     if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
     return created;
   }
 
-  const created = createMCPServer({
+  const created = createServer({
     ...selected,
     mcpApps: named.length > 0 ? deps.mcpApps : [],
     instructions: `${

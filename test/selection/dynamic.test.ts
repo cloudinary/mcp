@@ -66,7 +66,7 @@ function textOf(result: CallToolResult): string {
   return item.text;
 }
 
-const MIXED = ["get-tx-reference", "search-assets", "upload-asset", "delete-folder"];
+const MIXED = ["get-tx-reference", "search-assets", "create-folder", "delete-folder"];
 const READ = ["get-tx-reference", "search-assets"];
 
 describe("level 2: an executor per tier", () => {
@@ -177,7 +177,7 @@ describe("level 1: one tool", () => {
     expect(found[0].execute_with).toBe("cloudinary");
 
     const described = JSON.parse(
-      textOf(await tool.call({ action: "describe", tool_names: ["upload-asset"] })),
+      textOf(await tool.call({ action: "describe", tool_names: ["create-folder"] })),
     );
     expect(described[0].input_schema.type).toBe("object");
 

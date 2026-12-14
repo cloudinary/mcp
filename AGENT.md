@@ -17,7 +17,6 @@ Most files are regenerated. A change in the wrong place is lost, or blocks the n
 | Type check | `bunx tsc --noEmit` |
 | Lint | `npm run lint` |
 | Test | `npm test` (runs `bun test`) |
-| Accept an intended tool-surface change | `UPDATE_SNAPSHOT=1 npm test` |
 | Run stdio | `node bin/mcp-server.js start` |
 | Run HTTP | `node bin/mcp-server.js serve` (port 2718) |
 | Regenerate | `speakeasy run` (normally done by the Generate workflow) |
@@ -56,6 +55,10 @@ To change what a generated tool looks like (name, description, parameters, annot
 
 Everything else about selection lives in `src/mcp-server/selection/`. New behaviour goes there, not into generated files.
 
+The generator compiles its own output before it merges these edits back, with the hand-written files in place. So hand-written code must compile against the generated files as they are without the edits. `src/mcp-server/selection/generated.ts` is the one file that reads the hand-edited members (`toolMap`, `getClient`, `wrapTool`, `instructions`, `mcpApps`, `limit`, `features`), through its own types; use it instead of `createMCPServer` and `MCPServerFlags`. Reading such a member directly anywhere else makes the next `speakeasy run` fail at "Compile Pristine". If a merge drops the edits of `server.ts`, `createServer` fails at start-up.
+
+`README.md`: the generator rewrites every section between `<!-- Start ... [id] -->` and `<!-- End ... [id] -->` on each run. The Progressive Discovery section is ours, so it carries `<!-- No Progressive Discovery [dynamic-mode] -->` instead, which tells the generator to leave it out. Do not remove that comment.
+
 ## Tool selection
 
 ### Files
@@ -65,6 +68,7 @@ Everything else about selection lives in `src/mcp-server/selection/`. New behavi
 | `groups.ts` | Data only: `MODULES` (module → sub-module → tools), `PRESETS`, `ALIASES`, default preset |
 | `names.ts` | Syntax keys, `normalize()` (case-insensitive, `_` equals `-`), reserved names |
 | `catalog.ts` | `ToolCatalog`: every tool definition joined with its groups and tier; name lookups |
+| `generated.ts` | The hand edits of the generated server files, typed for the rest of this folder |
 | `selection.ts` | `Selection`: parses path, query and headers; resolves them to a `ResolvedSelection` |
 | `policy.ts` | `Policy`: what the operator allows; narrows a resolved selection |
 | `dynamic.ts` | Dynamic mode: the search, describe and execute tools at levels 1-3 |
@@ -84,7 +88,7 @@ request ─▶ Selection.fromRequest ─▶ resolve(catalog) ─▶ Policy.apply
 
 1. `Selection.fromRequest` reads the path after `/mcp`, then `?select=`, then the plain query parameters, as one list of components. Headers are parsed into a second list.
 2. `resolve` unions the URL components (the default preset if none selects tools) and intersects the result with the header components. With nothing in the URL, a header that selects tools is the selection.
-3. `Policy.apply` removes tools outside the operator's limit and filters, drops flags the limit does not name, and throws `mode_not_available` for a forbidden mode.
+3. `Policy.apply` removes tools outside the operator's limit and filters, drops flags the limit does not name, and throws `mode_not_available` for a forbidden mode that the request asked for. A dynamic part that comes from a preset is adapted to the limit instead.
 4. `createServerForRequest` registers `named` tools normally and `dynamic` tools through `registerDynamicMode`. Both go through `withFormat`.
 
 With no request (stdio, SSE) the base is every tool, so only the policy narrows it.
@@ -101,6 +105,53 @@ With no request (stdio, SSE) the base is every tool, so only the policy narrows 
 - At dynamic level 2 an executor refuses tools of another tier.
 
 These are covered by tests. If a change breaks one, decide whether the behaviour or the test is wrong before touching the test.
+
+### Why selection works this way
+
+Each rule below was a deliberate choice. Read the reason before changing one. `TOOL_SELECTION.md` is the customer guide and only says what happens; the reasons live here.
+
+**Groups**
+
+| Decision | Reason |
+|---|---|
+| Each tool is in exactly one sub-module, and modules are product areas | The earlier grouping mirrored the servers that preceded this one, so related tools were spread out and names were inconsistent. One home per tool makes `x_<module>` and "everything except" predictable. |
+| Every preceding server has a preset with exactly its tools | A client that moves from one of those servers must get the same tools. `test/selection/existing-servers.json` is the fixture; do not edit it to make a test pass. |
+| Presets are written as selections (`t_core,x_generation`), not tool lists | They follow their modules and each other when tools are added. `core` is the one hand-picked list. |
+| A preset and a module may share a name; a plain word reads the preset first | The preceding servers' names (`video`, `analysis`, `structured-metadata`) are also natural module names, and their URLs must keep their tools. `m_<name>` reaches the module. |
+| `core` is the listed everyday tools; `default` is `core` listed plus every other tool through the dynamic tools | A default connection should reach everything without paying for every schema. `core` stays a small fixed list so `--limit core` and `x_core` mean what they say. |
+| `claude` and `chatgpt` list `core` and have no dynamic tools; `claude` also leaves out `generation` | They are the selections submitted to those directories, where every tool is reviewed by name. The ChatGPT rules do not accept discovery tools with a generic executor, and the Claude rules do not accept media generation. They are defined from `core` so they gain its new tools. |
+
+**Syntax**
+
+| Decision | Reason |
+|---|---|
+| One selecting item per component; components add up | `a,b` could mean "both" or "b within a". Requiring `/` between selections leaves `,` for modifiers of one component only. |
+| An exclude or `fl_dynamic` inside a component applies to it; in a component of its own, to everything | One rule gives both "read-only part of this module" and "read-only everything" without extra syntax. |
+| Excludes and flags alone narrow the default, they do not replace it | `/mcp/readonly` should be the default made read-only, not an empty or full list. |
+| A tool that is both listed and dynamic is listed | Listing is the more specific request, and a tool must not appear twice. |
+| `x_` takes anything a selection can include, plus the tiers `write` and `destructive` | If something can be added it must be removable the same way. `x_<keyed item>` is canonical; a bare word is tried as tier, preset, module, then tool. |
+| Sub-modules are excluded by full name only (`x_video:canvas`) | Short sub-module names repeat across modules (`assets:manage`, `collections:manage`), so a short name would remove more than intended. |
+| A leading `-` means `x_` | Readability in URLs. On the command line `x_` is used, because a value that starts with `-` is read as a flag. |
+| Unknown names are errors; names are case-insensitive and `_` equals `-` | A typo must not silently shrink the tool list, while harmless spelling differences should not fail. |
+| Headers narrow a URL that selects tools; they select only when the URL selects nothing | A URL handed to a user is an outer bound that a client setting cannot widen. |
+
+**Presets and flags**
+
+| Decision | Reason |
+|---|---|
+| A preset definition may mark a component dynamic, and may carry no other flag or format | The dynamic mark only splits the preset's own tools. Other flags and the format are connection-wide and would change every selection the preset is combined with. |
+| A preset cannot set the dynamic level | The level is a property of the connection: the request picks it, the operator bounds it. |
+| In a limit or an exclude, a preset counts as its full tool set | A limit is about which tools may be reached, not how they are presented. That is why `--limit default` does not narrow anything. |
+
+**Operator limit**
+
+| Decision | Reason |
+|---|---|
+| A request can never widen the limit; a tool outside it is silently absent | The operator's bound must hold whatever a client sends, and one URL should work against servers with different limits. |
+| Flags named in a limit are a whitelist; they turn nothing on | The limit bounds, `--mode` and `--features` force. A limit with no flags leaves flags open. |
+| `fl_dynamic` in a limit allows every level; `fl_dynamic:N` allows that level only | "Allow dynamic mode" is the common intent; pinning a layout is the special case and is written explicitly. |
+| A dynamic flag in the request that the limit forbids is `mode_not_available` | The client asked for something specific and should be told it cannot have it. |
+| A preset's dynamic part adapts instead: the first level the limit names when level 2 is not allowed, or no dynamic part when no level is allowed | The client asked for nothing. The default URL must work on every server, whatever its limit. |
 
 ### Catalog checks
 
@@ -121,22 +172,21 @@ So a regeneration that adds a tool fails the tests until the tool is grouped. Th
 ### A regeneration added, removed or renamed tools
 
 1. Run `npm test`. The catalog reports ungrouped or unknown tools.
-2. Add each new tool to a sub-module in `groups.ts`. Add it to `PRESETS.core` only if it belongs in everyday asset work; `core` is what every default connection loads.
+2. Add each new tool to a sub-module in `groups.ts`. Add it to `PRESETS.core` only if it belongs in everyday asset work; `core` is what every default connection lists, and `claude` and `chatgpt` are built from it.
 3. Remove deleted tools from `groups.ts`.
 4. For a renamed tool, replace the name in `groups.ts` and add `"old-name": "new-name"` to `ALIASES`, so selections that use the old name keep working.
-5. Check the tier of each new tool in the snapshot diff. If it is wrong, fix the annotation in the spec.
-6. `UPDATE_SNAPSHOT=1 npm test`, then read the diff of `test/selection/tool-surface.json` before committing it.
+5. Check the hints of each new or changed tool in the diff of `src/mcp-server/tools/`: they decide its tier. If a hint is wrong, fix the annotation in the spec or an overlay. No test reports a tier change.
 
 ### Add a custom tool
 
 1. Register it in `server.extensions.ts` with `scopes` and all four annotation hints.
 2. Add it to a sub-module in `groups.ts`, and to `core` if appropriate.
 3. Name it `list-*` or `search-*` only if it returns a list that makes sense as CSV.
-4. Update the snapshot and document the tool in `README.md` under Custom Tools.
+4. Document the tool in `README.md` under Custom Tools.
 
 ### Add a module, sub-module or preset
 
-Edit `groups.ts`. A tool may be in several modules; reuse the shared arrays at the top of the file. Names must pass the catalog checks. Document the group in `TOOL_SELECTION.md`.
+Edit `groups.ts`. Each tool is in exactly one sub-module; a preset is a selection over modules. Names must pass the catalog checks. Document the group in `TOOL_SELECTION.md`.
 
 ### Add a flag
 
@@ -167,10 +217,7 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/selection/dynamic.test.ts` | The dynamic tools at each level, tier executors, inline schemas |
 | `test/selection/format.test.ts` | CSV conversion and the `auto` rule |
 | `test/selection/signUpload.test.ts` | Signature test vectors, serialization, credential resolution |
-| `test/selection/tool-surface.test.ts` | Snapshot of every tool's title, tier, hints, scopes, groups, and hashes of its description and input schema |
 | `scripts/tools-changelog.test.mjs` | The release-notes script |
-
-The snapshot fails on any change to what clients depend on. It is only rewritten with `UPDATE_SNAPSHOT=1`; a missing or stale snapshot is a failure, never an automatic update.
 
 CI (`.github/workflows/test.yaml`) runs the type check and the tests on every pull request and on `main`.
 

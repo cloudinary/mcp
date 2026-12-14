@@ -31,6 +31,9 @@ import { Result } from "../types/fp.js";
  *
  * @remarks
  * Removes specific values from a metadata field's datasource by their external IDs.
+ * By default the values are only marked inactive: they stop being offered, keep counting toward the datasource value limit, and can be restored.
+ * With `permanent` set to true the values are deleted for good: they are also removed from the assets that hold them, no longer count toward the limit, cannot be restored, and their external IDs can be used again. Assets themselves are never deleted. The reply then holds only the deleted values, `partial` set to true and the active `count`; an external ID that is already gone is skipped, so a repeated call succeeds.
+ * A permanent delete is refused, and nothing changes, when one of the values is assigned to more than the allowed number of assets (1000 by default), or when the field is mandatory and removing the values would leave an asset without a value in the field.
  */
 export function metadataFieldsDeleteMetadataFieldDatasource(
   client$: CloudinaryCore,

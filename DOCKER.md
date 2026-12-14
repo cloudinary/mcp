@@ -19,7 +19,7 @@ docker build -t cloudinary-mcp .
 You can also build the image directly from the GitHub repository without cloning it first.
 
 ```sh
-docker build -t cloudinary-mcp https://github.com/cloudinary/cloudinary-mcp.git
+docker build -t cloudinary-mcp https://github.com/cloudinary/mcp.git
 ```
 
 ## Running the Container

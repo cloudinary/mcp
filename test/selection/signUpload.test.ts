@@ -90,7 +90,7 @@ describe("sign-upload selection", () => {
 
   test("is in core and in the upload sub-module", () => {
     expect(resolve("/mcp").tools).toContain("sign-upload");
-    expect(resolve("/mcp/m_asset-management:upload").tools).toEqual([
+    expect(resolve("/mcp/m_assets:upload").tools).toEqual([
       "upload-asset",
       "sign-upload",
     ].filter((n) => catalog.toolNames.includes(n)).sort((a, b) =>

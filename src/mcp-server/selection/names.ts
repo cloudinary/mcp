@@ -16,9 +16,17 @@ export function normalize(name: string): string {
   return name.trim().toLowerCase().replace(/_/g, "-");
 }
 
+// Tiers an exclude can name.
+export const TIERS = ["write", "destructive"];
+
+// Prefix that excludes the item it precedes, the short form of "x_".
+export const EXCLUDE_SIGN = "-";
+
 // True when a group name would be read as a prefixed item or a reserved word.
 export function isReservedName(name: string): boolean {
   const normalized = normalize(name);
   return normalized === READONLY_WORD
+    || TIERS.includes(normalized)
+    || normalized.startsWith(EXCLUDE_SIGN)
     || KEYS.some((key) => normalized.startsWith(normalize(key)));
 }

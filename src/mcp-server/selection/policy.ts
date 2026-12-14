@@ -7,6 +7,7 @@ import type { MCPToolAnnotationFilter } from "../tools.js";
 import type { AnyToolDefinition, ToolCatalog } from "./catalog.js";
 import { SelectionError } from "./errors.js";
 import {
+  DYNAMIC_LEVELS,
   type DynamicLevel,
   featureFlag,
   PUBLIC_FLAG,
@@ -41,7 +42,7 @@ export class Policy {
 
   constructor(options: PolicyOptions, catalog: ToolCatalog) {
     const limit = Selection.parse(options.limit ?? "");
-    const { flags, levels, formats } = limit.settings;
+    const { flags, levels, anyLevel, formats } = limit.settings;
     if (formats.length > 0) {
       throw new SelectionError(
         "invalid_component",
@@ -71,13 +72,15 @@ export class Policy {
     this.flags = flags.length > 0 || levels.length > 0
       ? new Set(flags)
       : undefined;
-    this.levels = new Set(levels);
+    // A dynamic flag without a level allows every level.
+    this.levels = new Set(anyLevel ? DYNAMIC_LEVELS : levels);
     this.features = (options.features ?? []).map(featureFlag);
     this.forcedLevel = options.forcedLevel;
   }
 
   // Narrows a request's selection to what this policy allows.
-  apply(requested: ResolvedSelection): ResolvedSelection {
+  apply(request: ResolvedSelection): ResolvedSelection {
+    const requested = this.forcedLevel ? request : this.fallBack(request);
     if (!this.forcedLevel) this.checkMode(requested);
 
     const allowed = this.tools;
@@ -103,6 +106,22 @@ export class Policy {
       public: requested.public && this.allows(PUBLIC_FLAG),
       format: requested.format,
       features: [...new Set([...features, ...this.features])],
+    };
+  }
+
+  // Serves a preset's dynamic part at a level the limit allows, or not at all.
+  private fallBack(requested: ResolvedSelection): ResolvedSelection {
+    const { mode, level, presetDynamic } = requested;
+    if (mode !== "dynamic" || !presetDynamic) return requested;
+    if (!this.flags || this.levels.has(level)) return requested;
+
+    const [allowed] = this.levels;
+    if (allowed) return { ...requested, level: allowed };
+    return {
+      ...requested,
+      mode: "named",
+      tools: requested.named,
+      dynamic: [],
     };
   }
 

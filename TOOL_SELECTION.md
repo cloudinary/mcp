@@ -21,14 +21,17 @@ The server has well over a hundred tools. Loading all of them into a model's con
 
 | You want | URL |
 |---|---|
-| The default set (`core`) | `/mcp` |
+| The default set | `/mcp` |
+| The everyday tools, listed, and nothing else | `/mcp/core` |
 | Every tool | `/mcp/all` |
-| One module | `/mcp/video` |
+| One module | `/mcp/settings` |
+| The tools of an earlier server | `/mcp/video` |
 | Several groups | `/mcp/core/video` |
-| One part of a module | `/mcp/asset-management:folders` |
+| One part of a module | `/mcp/assets:folders` |
 | Single tools | `/mcp/op_upload-asset/op_search-assets` |
 | Read-only tools only | `/mcp/all/readonly` |
-| No deletes | `/mcp/core/x_destructive` |
+| No deletes | `/mcp/core/-destructive` |
+| Everything except one module | `/mcp/all/-analysis` |
 | Everything, through a few search-and-execute tools | `/mcp/all/fl_dynamic` |
 | Lists returned as CSV when that is smaller | `/mcp/core/f_auto` |
 
@@ -38,32 +41,57 @@ Start the HTTP server with `npx @cloudinary/mcp serve` (port 2718 by default) an
 
 | Transport | How tools are chosen | With no selection |
 |---|---|---|
-| Streamable HTTP (`serve`) | Per request: URL path, query string, headers | `core` |
+| Streamable HTTP (`serve`) | Per request: URL path, query string, headers | `default` |
 | stdio and SSE (`start`) | Once, at start-up: `--limit`, `--tool`, `--scope`, `--mode` | every tool |
 
 The path, query and header forms described below apply to `serve`. For `start`, use the [operator controls](#operator-controls): the `--limit` flag takes the same syntax as the path.
 
 ## Groups: presets, modules, sub-modules
 
-A **preset** is a curated list. A **module** is one product area. A **sub-module** is one part of a module. A tool can belong to more than one module.
+A **preset** is a named selection. A **module** is one product area. A **sub-module** is one part of a module. Each tool is in exactly one sub-module.
 
 ### Presets
 
 | Preset | Contents |
 |---|---|
-| `core` | Upload, asset management, tags and metadata, folders, search, usage, collections, image and video generation. The default. |
+| `core` | Upload, asset management, tags and metadata, folders, search, usage, collections, image and video generation. |
+| `default` | `core` listed, and every other tool through the [dynamic tools](#dynamic-mode). The default. |
 | `all` | Every tool. |
+| `claude` | `core` without the `generation` module. No dynamic tools. |
+| `chatgpt` | `core`. No dynamic tools. |
+
+Each server that preceded this one has a preset with the same tools:
+
+| Preset | Contents |
+|---|---|
+| `asset-management` | `assets`, `collections`, `transformations:delivery`, `generation:image`, `generation:video`, `settings:usage` |
+| `environment-config` | `transformations:named`, `video:streaming-profiles`, `settings:upload-presets`, `settings:upload-mappings`, `settings:triggers` |
+| `structured-metadata` | `structured-metadata` |
+| `analysis` | `analysis:image` |
+| `media-generation` | `generation:image` |
+| `video` | `generation:video`, `generation:video-prompts`, `analysis:video`, `video:live-streams`, `video:canvas`, `video:elements` |
+
+These presets are written over modules, so they gain a tool when one of their modules does.
 
 ### Modules
 
 | Module | Sub-modules |
 |---|---|
-| `asset-management` | `upload`, `assets`, `asset_metadata`, `asset_relations`, `folders`, `search`, `usage`, `collections`, `generation`, `tasks`, `video_generate`, `image_to_video_prompts` |
-| `environment-config` | `upload_presets`, `upload_mappings`, `streaming_profiles`, `transformations`, `triggers` |
-| `structured-metadata` | `metadata_fields`, `metadata_rules` |
-| `analysis` | `analysis`, `tasks` |
-| `media-generation` | `generation`, `tasks` |
-| `video` | `video_canvas`, `live_stream`, `video_generate`, `image_to_video_prompts`, `ai_video_analysis`, `video_elements` |
+| `assets` | `upload`, `manage`, `metadata`, `relations`, `folders`, `search`, `export` |
+| `collections` | `manage`, `assets`, `public-pages` |
+| `structured-metadata` | `fields`, `rules` |
+| `transformations` | `delivery`, `named` |
+| `generation` | `image`, `video`, `video-prompts` |
+| `analysis` | `image`, `video` |
+| `video` | `live-streams`, `canvas`, `elements`, `streaming-profiles` |
+| `settings` | `upload-presets`, `upload-mappings`, `triggers`, `usage` |
+
+`video`, `analysis` and `structured-metadata` name both a preset and a module. A plain word is the preset; `m_` is the module:
+
+| URL | Serves |
+|---|---|
+| `/mcp/video` | The `video` preset, the tools of the earlier video server |
+| `/mcp/m_video` | The `video` module |
 
 To see exactly which tools a selection serves, connect to it and list the tools, or use `search_tools` in [dynamic mode](#dynamic-mode).
 
@@ -91,12 +119,13 @@ A selection is a list of **components** separated by `/`. Each component is a li
 
 | Item | Meaning | Example |
 |---|---|---|
-| plain word | A preset, a module, or `module:sub-module` | `core`, `video`, `video:live_stream` |
+| plain word | A preset, else a module or `module:sub-module` | `core`, `settings`, `video:live-streams` |
 | `readonly` | Keep only read-only tools (same as `x_write`) | `all/readonly` |
 | `t_<preset>` | A preset | `t_core` |
-| `m_<module>` | A module or `module:sub-module` | `m_video`, `m_video:live_stream` |
+| `m_<module>` | A module or `module:sub-module` | `m_video`, `m_video:live-streams` |
 | `op_<tool>` | One tool | `op_upload-asset` |
-| `x_<name>` | Exclude a tier, a sub-module or a tool | `x_destructive`, `x_collections`, `x_delete-asset` |
+| `x_<item>` | Exclude a tier, or any item that selects tools | `x_destructive`, `x_m_video`, `x_delete-asset` |
+| `-<item>` | The same as `x_<item>` | `-destructive`, `-m_video` |
 | `fl_<flag>` | A flag; join several with `.` | `fl_dynamic`, `fl_dynamic:1.inline_schemas` |
 | `f_<format>` | Output format of list results | `f_csv`, `f_auto` |
 
@@ -106,22 +135,30 @@ The keyed forms (`t_`, `m_`) and the plain words select the same thing. Use the 
 
 - **Components add up.** `/mcp/core/video` serves the tools of `core` and the tools of `video`.
 - **One selecting item per component.** A component holds at most one preset, module or tool. `/mcp/core,video` is an error; write `/mcp/core/video`.
-- **Names are forgiving.** Matching ignores case and treats `_` and `-` as the same: `Asset_Management`, `asset-management` and `ASSET-MANAGEMENT` are one module, and `op_upload_asset` is `upload-asset`.
+- **Names are forgiving.** Matching ignores case and treats `_` and `-` as the same: `Asset_Management`, `asset-management` and `ASSET-MANAGEMENT` are one preset, and `op_upload_asset` is `upload-asset`.
 - **Unknown names are errors.** A typo returns HTTP 400 with the list of valid names, not a silently smaller tool list.
-- **No selection means `core`.** Excludes, flags and formats alone do not replace the default: `/mcp/readonly` is the read-only part of `core`.
+- **No selection means `default`.** Excludes, flags and formats alone do not replace the default: `/mcp/readonly` is the read-only part of `default`.
+- **Listed wins.** A tool that one component lists and another serves dynamically is listed: `/mcp/default/video` lists `core` and `video`, and leaves the rest to the dynamic tools.
 
 ## Excluding tools
 
-`x_` removes tools. It takes:
+`x_` removes tools. A minus sign is the short form: `-destructive` is `x_destructive`. It takes a tier, or anything a selection can include:
 
 | Value | Removes |
 |---|---|
 | `write` | Everything that is not read-only. `readonly` is the short form. |
 | `destructive` | Tools that delete or overwrite |
-| a sub-module (`live_stream` or `video:live_stream`) | That sub-module's tools |
-| a tool name | That tool |
+| a keyed item (`t_video`, `m_video`, `m_video:live-streams`, `op_delete-asset`) | That preset, module, sub-module or tool |
+| a plain word | The preset of that name, else the module, else the tool |
 
-An exclude cannot name a whole module; leave the module out of the selection instead.
+A sub-module is excluded by its full name, `x_video:live-streams`; the sub-module name alone is an error.
+
+Where a preset and a module share a name, the key says which one is removed:
+
+| URL | Result |
+|---|---|
+| `/mcp/all/x_video` | Everything except the `video` preset |
+| `/mcp/all/x_m_video` | Everything except the `video` module |
 
 Where the exclude sits decides what it applies to:
 
@@ -165,6 +202,8 @@ Put `fl_dynamic` inside a component to serve only that component through the dyn
 ```
 
 `core` is listed as usual; the `video` tools that are not already in `core` are reached through `search_tools`. In a component of its own (`/mcp/core/video/fl_dynamic`), the flag applies to the whole selection.
+
+The `default` preset is built this way: it is `/mcp/core/all,fl_dynamic`. For the same tools with nothing dynamic, use `/mcp/core`.
 
 ### Inline schemas
 
@@ -245,7 +284,7 @@ or use plain parameters, each taking a comma-separated list:
 | `features` | `fl_` for `inline_schemas`, `output_schemas` | `?features=inline_schemas` |
 | `format` | `f_` | `?format=auto` |
 
-Booleans accept `true`, `1`, `false`, `0`. Because the query continues the path, `/mcp/core?modules=video` is `core` plus `video`.
+Booleans accept `true`, `1`, `false`, `0`. Because the query continues the path, `/mcp/core?modules=video` is `core` plus the `video` module.
 
 ## Headers
 
@@ -267,10 +306,10 @@ Headers behave differently from the query in one way: **when the URL selects too
 
 | URL | Header | Served |
 |---|---|---|
-| `/mcp` | `cloudinary-modules: video` | `video` (the header is the selection) |
-| `/mcp` | `cloudinary-readonly: true` | Read-only tools of `core` |
-| `/mcp/all` | `cloudinary-modules: video` | `video` |
-| `/mcp/core` | `cloudinary-modules: video` | Only the tools in both `core` and `video` |
+| `/mcp` | `cloudinary-modules: video` | The `video` module (the header is the selection) |
+| `/mcp` | `cloudinary-readonly: true` | Read-only tools of `default` |
+| `/mcp/all` | `cloudinary-modules: video` | The `video` module |
+| `/mcp/core` | `cloudinary-modules: generation` | Only the tools in both `core` and `generation` |
 
 This lets a URL handed to a user fix the outer bound while a client setting narrows it. Mode, features and format from headers are read after the URL, so a header's dynamic level or format wins.
 
@@ -304,8 +343,12 @@ npx @cloudinary/mcp start --limit readonly
 npx @cloudinary/mcp start --limit core/readonly
 ```
 
+On the command line, write excludes with `x_`, not with a minus sign: a value that starts with `-` is read as a flag.
+
 - A request that asks for a tool outside the limit does not get an error; the tool is simply not there. `/mcp/all` on a server limited to `core/x_destructive` serves `core` without its deleting tools.
-- If the limit names flags, those are the only flags a request may use. `--limit all/fl_dynamic:2` allows dynamic mode at level 2 only; a request for `fl_dynamic:1` gets `mode_not_available`, and `inline_schemas` is ignored. A limit without flags leaves the flags open.
+- `default` reaches every tool, so it does not narrow a limit. Use `core` to limit a server to the everyday tools.
+- If the limit names flags, those are the only flags a request may use. `--limit all/fl_dynamic` allows dynamic mode at any level. `--limit all/fl_dynamic:2` allows it at level 2 only; a request for `fl_dynamic:1` gets `mode_not_available`. In both, `inline_schemas` is ignored. A limit without flags leaves the flags open.
+- The `default` preset adapts to the limit: its dynamic part is served at a level the limit allows (the first one named, when level 2 is not among them), and left out when the limit allows no dynamic level. A dynamic flag in the request itself does not adapt; it gets `mode_not_available`.
 - A limit does not turn dynamic mode on. It only allows it. Use `--mode dynamic` to force it.
 - Dynamic mode is not served when the limit removes all of its tools.
 - A limit cannot set an output format.
@@ -335,7 +378,7 @@ From strongest to weakest:
 | 2 | Operator | `--limit`, `--features`, `--tool`, `--scope`, `--tool-annotations`, `--mode` | Remove tools and flags for every connection; force features and dynamic mode |
 | 3 | URL | Path, then query | Select tools, mode, features and format |
 | 4 | Headers | `cloudinary-*` | Narrow the URL's tools; select them if the URL selects none; set mode, features and format |
-| 5 | Default | | `core`, listed, JSON |
+| 5 | Default | | `default` (`core` listed, the rest dynamic), JSON |
 
 When a lower level asks for something a higher level does not allow:
 
@@ -354,8 +397,8 @@ An invalid selection is answered with HTTP 400 before any MCP message is process
 {
   "error": {
     "code": "unknown_module",
-    "message": "Unknown module \"vidio\". Valid modules: asset-management, environment-config, structured-metadata, analysis, media-generation, video",
-    "valid": ["asset-management", "environment-config", "structured-metadata", "analysis", "media-generation", "video"]
+    "message": "Unknown module \"vidio\". Valid modules: assets, collections, structured-metadata, transformations, generation, analysis, video, settings",
+    "valid": ["assets", "collections", "structured-metadata", "transformations", "generation", "analysis", "video", "settings"]
   }
 }
 ```
@@ -367,7 +410,7 @@ An invalid selection is answered with HTTP 400 before any MCP message is process
 | `unknown_module` | `m_` or `modules` with an unknown name | `/mcp/m_nope` |
 | `unknown_submodule` | A module without that sub-module | `/mcp/video:nope` |
 | `unknown_tool` | `op_` or `tools` with an unknown name | `/mcp/op_nope` |
-| `unknown_exclude` | `x_` that is not a tier, sub-module or tool | `/mcp/x_video` |
+| `unknown_exclude` | `x_` that is not a tier, preset, module, sub-module or tool | `/mcp/x_live-streams` |
 | `unknown_flag` | `fl_`, `mode` or `features` with an unknown name | `/mcp/fl_nope` |
 | `invalid_value` | A bad dynamic level, format or boolean | `/mcp/fl_dynamic:4`, `/mcp/f_xml`, `?readonly=yes` |
 | `multiple_actions` | Two selecting items in one component | `/mcp/core,video` |
@@ -378,13 +421,15 @@ An invalid selection is answered with HTTP 400 before any MCP message is process
 
 | Goal | Selection |
 |---|---|
-| A DAM assistant that cannot delete | `/mcp/core/x_destructive` |
+| A DAM assistant that cannot delete | `/mcp/core/-destructive` |
 | A reporting agent | `/mcp/all/readonly/f_auto` |
 | A video team | `/mcp/core/video` |
-| Live streaming only | `/mcp/video:live_stream` |
-| Account setup: presets, metadata fields, triggers | `/mcp/environment-config/structured-metadata` |
+| Live streaming only | `/mcp/video:live-streams` |
+| Everything except generation | `/mcp/all/-generation` |
+| Account setup: presets, metadata fields, triggers | `/mcp/settings/structured-metadata` |
 | Everything, small context | `/mcp/all/fl_dynamic` |
 | Everything, one tool | `/mcp/all/fl_dynamic:1.inline_schemas` |
-| Core listed, the rest on demand | `/mcp/core/all,fl_dynamic` |
+| The everyday tools listed, the rest on demand | `/mcp` |
+| The everyday tools and nothing else | `/mcp/core` |
 | Two tools and nothing else | `/mcp/op_upload-asset/op_search-assets` |
 | A shared server where nobody deletes | `serve --limit all/x_destructive` |

@@ -55,8 +55,8 @@ describe("limit on tools", () => {
   });
 
   test("a narrower request stays as it is", () => {
-    expect(serve("/mcp/op_upload-asset", { limit }).tools).toEqual([
-      "upload-asset",
+    expect(serve("/mcp/op_create-folder", { limit }).tools).toEqual([
+      "create-folder",
     ]);
   });
 
@@ -103,8 +103,49 @@ describe("limit on flags", () => {
     expect(r.features).toEqual(["inline_schemas"]);
   });
 
+  test("a dynamic flag without a level allows every level", () => {
+    for (const limit of ["fl_dynamic", "all/fl_dynamic", "fl_dynamic:1.dynamic"]) {
+      expect(serve("/mcp/fl_dynamic", { limit }).level).toBe(2);
+      expect(serve("/mcp/fl_dynamic:1", { limit }).level).toBe(1);
+      expect(serve("/mcp/fl_dynamic:3", { limit }).level).toBe(3);
+      expect(serve("/mcp", { limit }).mode).toBe("dynamic");
+    }
+  });
+
+  test("the default falls back to a dynamic level the limit allows", () => {
+    for (const url of ["/mcp", "/mcp/default", "/mcp/default/x_destructive"]) {
+      const one = serve(url, { limit: "fl_dynamic:1" });
+      expect(one.mode).toBe("dynamic");
+      expect(one.level).toBe(1);
+      expect(one.dynamic.length).toBeGreaterThan(0);
+      expect(serve(url, { limit: "fl_dynamic:3.dynamic:1" }).level).toBe(3);
+      expect(serve(url, { limit: "fl_dynamic:1.dynamic:2" }).level).toBe(2);
+    }
+    expect(serve("/mcp", { limit: "fl_dynamic:1" }).named)
+      .toEqual(serve("/mcp/core").tools);
+  });
+
+  test("the default is listed only when the limit allows no dynamic level", () => {
+    for (const limit of ["fl_public", "all/fl_output_schemas"]) {
+      for (const url of ["/mcp", "/mcp/default"]) {
+        const r = serve(url, { limit });
+        expect(r.mode).toBe("named");
+        expect(r.dynamic).toEqual([]);
+        expect(r.tools).toEqual(serve("/mcp/core").tools);
+      }
+    }
+  });
+
+  test("a dynamic flag in the request does not fall back", () => {
+    for (const url of ["/mcp/fl_dynamic", "/mcp/default/fl_dynamic:2", "/mcp/default/video,fl_dynamic"]) {
+      for (const limit of ["fl_dynamic:1", "fl_public"]) {
+        expect(errorOf(() => serve(url, { limit })).code).toBe("mode_not_available");
+      }
+    }
+  });
+
   test("only the named dynamic levels are allowed", () => {
-    const limit = "fl_dynamic";
+    const limit = "fl_dynamic:2";
     expect(serve("/mcp/fl_dynamic", { limit }).level).toBe(2);
     const e = errorOf(() => serve("/mcp/fl_dynamic:3", { limit }));
     expect(e.code).toBe("mode_not_available");
@@ -121,7 +162,7 @@ describe("limit on flags", () => {
   });
 
   test("a forbidden feature is ignored and a forbidden public is off", () => {
-    const r = serve("/mcp/fl_public.inline_schemas.insiders", {
+    const r = serve("/mcp/t_core/fl_public.inline_schemas.insiders", {
       limit: "fl_insiders",
     });
     expect(r.public).toBe(false);
@@ -137,7 +178,7 @@ describe("limit on flags", () => {
   });
 
   test("named mode is always allowed", () => {
-    expect(serve("/mcp", { limit: "fl_dynamic" }).mode).toBe("named");
+    expect(serve("/mcp/core", { limit: "fl_dynamic" }).mode).toBe("named");
   });
 });
 
@@ -150,7 +191,7 @@ describe("forced settings", () => {
       serve("/mcp/fl_inline_schemas", { features: ["Inline-Schemas"] }).features,
     ).toEqual(["inline_schemas"]);
     expect(
-      serve("/mcp", { limit: "fl_public", features: ["insiders"] }).features,
+      serve("/mcp/core", { limit: "fl_public", features: ["insiders"] }).features,
     ).toEqual(["insiders"]);
   });
 
@@ -186,10 +227,10 @@ describe("forced settings", () => {
 
 describe("server filters as caps", () => {
   test("a tool list caps the selection", () => {
-    const tools = ["upload-asset", "delete-asset"];
+    const tools = ["delete-asset", "create-folder"];
     expect(serve("/mcp/t_all", { tools }).tools).toEqual(tools);
     expect(serve("/mcp/t_all/x_destructive", { tools }).tools).toEqual([
-      "upload-asset",
+      "create-folder",
     ]);
   });
 
@@ -259,8 +300,10 @@ describe("mode from the environment", () => {
     );
   });
 
-  test("no flag and no environment serves named mode", () => {
+  test("no flag and no environment forces nothing", () => {
     delete process.env[ENV];
-    expect(resolve({}).mode).toBe("named");
+    const r = resolve({});
+    expect(r.level).toBe(2);
+    expect(r.named.length).toBe(41);
   });
 });
