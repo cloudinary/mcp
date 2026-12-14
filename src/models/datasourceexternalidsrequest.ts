@@ -5,12 +5,18 @@
 
 import * as z from "zod";
 
-export type DatasourceExternalIdsRequest = { external_ids: Array<string> };
+export type DatasourceExternalIdsRequest = {
+  external_ids: Array<string>;
+  permanent?: boolean | undefined;
+};
 
 export const DatasourceExternalIdsRequest$zodSchema: z.ZodType<
   DatasourceExternalIdsRequest
 > = z.object({
   external_ids: z.array(z.string()).describe(
-    "The external IDs of the datasource values.",
+    "The external IDs of the datasource values. At most 20 when deleting with `permanent` set to true.",
+  ),
+  permanent: z.boolean().default(false).describe(
+    "Applies only when deleting datasource values; it is ignored when restoring them. Whether to delete the values for good instead of marking them inactive. A permanently deleted value is removed from the assets that hold it, no longer counts toward the datasource value limit, cannot be restored, and its external ID can be used again. A value referenced by a metadata rule or by the field's default value, or assigned to more than the allowed number of assets (1000 by default), cannot be deleted permanently. On a mandatory field, a value cannot be deleted permanently when that would leave an asset without a value in the field.",
   ),
 });
