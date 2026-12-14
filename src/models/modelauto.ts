@@ -5,6 +5,7 @@
 
 import * as z from "zod";
 import { ClosedEnum } from "../types/enums.js";
+import { ModelOptions, ModelOptions$zodSchema } from "./modeloptions.js";
 
 /**
  * The only valid value; selects automatic model selection.
@@ -74,11 +75,15 @@ export const Preference$zodSchema = z.enum([
 export type ModelAuto = {
   mode: ModelAutoMode;
   preference?: Preference | undefined;
+  options?: ModelOptions | undefined;
 };
 
 export const ModelAuto$zodSchema: z.ZodType<ModelAuto> = z.object({
   mode: ModelAutoMode$zodSchema.describe(
     "The only valid value; selects automatic model selection.",
+  ),
+  options: ModelOptions$zodSchema.optional().describe(
+    "Options that change what the selected model produces. A model acts\nonly on the options it supports and ignores the others.\n",
   ),
   preference: Preference$zodSchema.default("balanced").describe(
     "What the choice optimizes for:\n* `balanced` (default): quality and cost weighted equally.\n* `quality`: quality only; cost isn't weighed.\n* `economy`: cost first, quality second.\n* `balanced_fast`, `quality_fast`, `economy_fast`: as above, but\n  also favor faster generation, and never pick a model that\n  typically takes longer than 30 seconds.\n",
