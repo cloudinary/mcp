@@ -5,15 +5,15 @@ management:
   docVersion: 0.7.15
   speakeasyVersion: 1.814.4
   generationVersion: 2.973.3
-  releaseVersion: 0.1.0
-  configChecksum: 4917748fed61c94026e6bd7ddb043542
+  releaseVersion: 0.1.1
+  configChecksum: db7ca7f6ed841bc8aa3ac6f7000e7368
   repoURL: https://github.com/cloudinary/mcp.git
   installationURL: https://github.com/cloudinary/mcp
   published: true
 persistentEdits:
-  generation_id: 14e9b27c-b0b0-4070-a40b-5631e60f52f3
-  pristine_commit_hash: 2de50862ef4ba5d4daa2971d93293061781c146c
-  pristine_tree_hash: e7276642240fc7c15fef8057e399f7860deaa4d7
+  generation_id: 96e8f63b-dae3-4c28-aeb2-ecb5f5583bf4
+  pristine_commit_hash: 53dff80fd6109d215cf62bf4cdd5c504b02a1626
+  pristine_tree_hash: bea24af679a8292c4aeb8779358629d85db1ab40
 features:
   mcp-typescript:
     acceptHeaders: 0.1.0
@@ -57,12 +57,12 @@ trackedFiles:
     pristine_git_object: 4f9e60a9462fc4def738d60c3aaadf8232ef185f
   manifest.json:
     id: ca642a226869
-    last_write_checksum: sha1:7170b14bfaa87a3668f8697c4b7bc29ddde797f0
-    pristine_git_object: 037829131603d343c8a503bb3c3533781a67c564
+    last_write_checksum: sha1:07f867e69167eb75679a04f80aa39550adad3f47
+    pristine_git_object: c8774d6184fb8043404179dda125f8321646cd1b
   package.json:
     id: 7030d0b2f71b
-    last_write_checksum: sha1:f9f74f72dcdf428fdc6ac590e189264faa410e08
-    pristine_git_object: 30fbcb9c73f0014c49011781d945e5ee97eae083
+    last_write_checksum: sha1:28aeec30623c26314e92abf5a1eae1a46a451ff2
+    pristine_git_object: 7eb9dac94249923fffe8c0c922cc2bbfe3fe96dd
   src/core.ts:
     id: f431fdbcd144
     last_write_checksum: sha1:e53000b32d47d4938772a2068576795d0285ce7a
@@ -817,16 +817,16 @@ trackedFiles:
     pristine_git_object: ccd5e5d812cb4d21a1013c89f04daad9d2f72190
   src/landing-page.ts:
     id: ef64a6ee46d7
-    last_write_checksum: sha1:fa23e43d8d244e2051d798819b565d873923eb46
-    pristine_git_object: 3256ea20bb3fd376f7dd14120482c1c42a11d903
+    last_write_checksum: sha1:35426b8b916ffed412fb9ac1397792baa9ef54a1
+    pristine_git_object: ad7301b8002f261e09a20d3c5667093ffd5ef8fb
   src/lib/base64.ts:
     id: "598522066688"
     last_write_checksum: sha1:716fa8938b85035068c8bc0586e92aa17f8e21a2
     pristine_git_object: b45f432798e2151eee7f6eb4df628b7310942c01
   src/lib/config.ts:
     id: 320761608fb3
-    last_write_checksum: sha1:76805957a9a92a549262f4426b0eeea4eefa67aa
-    pristine_git_object: 26bb338272b50a50875e151199153462eacfad92
+    last_write_checksum: sha1:6eb671fa91c9b8598f583485bbb5d760488de943
+    pristine_git_object: 2e502915cd9179deb831ffc1d744e935d3e2462d
   src/lib/encodings.ts:
     id: 3bd8ead98afd
     last_write_checksum: sha1:73dbff8f71fbbc62b58fb98d03fc0dee847fe96b
@@ -913,8 +913,8 @@ trackedFiles:
     pristine_git_object: 6cb5d7873664b8cd569d107ee3f15d1ffbf52bee
   src/mcp-server/mcp-server.ts:
     id: aabbc4ab07c1
-    last_write_checksum: sha1:a7d8a810eda1b43d7e3ed5fcfe7635d4f839a040
-    pristine_git_object: 14d372d15a8e3f7a797b81fa8ad0a6ec5b89c79c
+    last_write_checksum: sha1:28f32483aff8cd93c7aa88db6457342548afd440
+    pristine_git_object: 0dbe886b832412b37b4027af3a880b011d5d8966
   src/mcp-server/prompts.ts:
     id: 26f3d73cbf31
     last_write_checksum: sha1:8d96428a6411ada2be39e931f5c219d79402e6e8
@@ -929,8 +929,8 @@ trackedFiles:
     pristine_git_object: 712d4089898dc7444db0359410225f085a95850a
   src/mcp-server/server.ts:
     id: 2784dd48e82a
-    last_write_checksum: sha1:9b45cce52c592744e78dd81a3f94c29792987bd0
-    pristine_git_object: bb270c0d5dabeb1d310c5e9561fcd8052027e512
+    last_write_checksum: sha1:271f21d14bb0b7cd3b877c6aa0a9b25854d3d1ac
+    pristine_git_object: e1bd466a78847911bf49e00b85f071affb6e07b1
   src/mcp-server/shared.ts:
     id: 074e80d4be1e
     last_write_checksum: sha1:84222f4deea46fec7c7897f0ef6a66712fc7dff7

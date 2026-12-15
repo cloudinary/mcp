@@ -35,7 +35,7 @@ generation:
     skipResponseBodyAssertions: false
   repoUrl: https://github.com/cloudinary/mcp.git
 mcp-typescript:
-  version: 0.1.0
+  version: 0.1.1
   additionalDependencies:
     dependencies: {}
     devDependencies: {}
