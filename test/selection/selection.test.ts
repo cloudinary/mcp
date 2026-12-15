@@ -447,3 +447,29 @@ describe("query continues the path", () => {
     expect(r.tools).toEqual(resolve("/mcp/t_core/m_analysis/x_write").tools);
   });
 });
+
+describe("case of the path", () => {
+  test("the /mcp prefix is read in any case", () => {
+    expect(resolve("/MCP/claude")).toEqual(resolve("/mcp/claude"));
+    expect(resolve("/Mcp/readonly")).toEqual(resolve("/mcp/readonly"));
+    expect(resolve("/MCP/T_Core/X_Destructive")).toEqual(
+      resolve("/mcp/t_core/x_destructive"),
+    );
+  });
+
+  test("an unknown name after an upper-case prefix is still an error", () => {
+    expect(errorOf(() => resolve("/MCP/nope")).code).toBe(
+      errorOf(() => resolve("/mcp/nope")).code,
+    );
+  });
+});
+
+describe("sign-upload tier", () => {
+  test("is destructive, so x_destructive removes it", () => {
+    expect(tier("sign-upload")).toBe("destructive");
+    expect(resolve("/mcp/core").tools).toContain("sign-upload");
+    expect(resolve("/mcp/core/x_destructive").tools).not.toContain(
+      "sign-upload",
+    );
+  });
+});

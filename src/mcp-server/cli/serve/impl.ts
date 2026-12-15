@@ -13,6 +13,7 @@ import {
   createConsoleLogger,
 } from "../../console-logger.js";
 import { MCPServerFlags } from "../../flags.js";
+import { dropStaticCredentials } from "../../selection/operator.js";
 import {
   createServerForRequest,
   policyFromFlags,
@@ -39,6 +40,8 @@ export async function main(this: LocalContext, flags: ServeCommandFlags) {
 }
 
 async function startStreamableHTTP(cliFlags: ServeCommandFlags) {
+  if (cliFlags["disable-static-auth"]) dropStaticCredentials();
+
   const logger = createConsoleLogger(cliFlags["log-level"]);
   const app = express();
 

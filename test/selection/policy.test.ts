@@ -92,6 +92,33 @@ describe("limit on tools", () => {
   });
 });
 
+describe("empty limit", () => {
+  afterEach(() => {
+    delete process.env["CLOUDINARY_MCP_LIMIT"];
+  });
+
+  test("a blank limit is refused", () => {
+    expect(errorOf(() => new Policy({ limit: "" }, catalog)).code).toBe(
+      "invalid_component",
+    );
+    expect(errorOf(() => new Policy({ limit: "  " }, catalog)).code).toBe(
+      "invalid_component",
+    );
+  });
+
+  test("a blank limit from the flag or the environment is refused", () => {
+    expect(errorOf(() => policyFromFlags({ limit: "" })).code).toBe(
+      "invalid_component",
+    );
+    process.env["CLOUDINARY_MCP_LIMIT"] = "";
+    expect(errorOf(() => policyFromFlags({})).code).toBe("invalid_component");
+  });
+
+  test("no limit at all is still allowed", () => {
+    expect(serve("/mcp/all").tools.length).toBe(catalog.toolNames.length);
+  });
+});
+
 describe("limit on flags", () => {
   test("a limit that names no flag allows every flag", () => {
     const r = serve("/mcp/fl_dynamic:3.public.inline_schemas", {

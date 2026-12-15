@@ -194,6 +194,29 @@ describe("level 1: one tool", () => {
   });
 });
 
+describe("search terms", () => {
+  async function names(term: string) {
+    const { tools } = register(catalog.toolNames);
+    const result = await tools.get("search_tools")!.call({
+      search_terms: [term],
+    });
+    return (JSON.parse(textOf(result)) as { name: string }[]).map((f) =>
+      f.name
+    );
+  }
+
+  test("an underscore matches like a dash", async () => {
+    const dashed = await names("upload-presets");
+    expect(dashed.length).toBeGreaterThan(0);
+    expect(await names("upload_presets")).toEqual(dashed);
+    expect(await names("Upload_Presets")).toEqual(dashed);
+  });
+
+  test("a term with underscores finds tools named with dashes", async () => {
+    expect(await names("video_analysis")).toContain("get-video-analysis-job");
+  });
+});
+
 describe("inline schemas", () => {
   const ALL = catalog.toolNames;
 

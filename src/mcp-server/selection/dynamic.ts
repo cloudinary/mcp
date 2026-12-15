@@ -11,6 +11,7 @@ import {
   mcpServerContext,
 } from "../shared.js";
 import type { CatalogEntry, Tier } from "./catalog.js";
+import { normalize } from "./names.js";
 import type { DynamicLevel } from "./selection.js";
 
 export type DynamicOptions = {
@@ -159,14 +160,16 @@ function summary(description: string): string {
 }
 
 // Scores a tool against the terms: name and group matches outrank summary matches.
+// Names and groups are compared with "_" as "-"; the summary also as typed.
 function matchScore(entry: CatalogEntry, terms: string[]): number {
-  const name = entry.def.name.toLowerCase();
-  const groups = entry.subModules.join(" ").toLowerCase();
+  const name = normalize(entry.def.name);
+  const groups = normalize(entry.subModules.join(" "));
   const text = summary(entry.def.description).toLowerCase();
   let score = 0;
   for (const term of terms) {
-    if (name.includes(term) || groups.includes(term)) score += 2;
-    else if (text.includes(term)) score += 1;
+    const dashed = normalize(term);
+    if (name.includes(dashed) || groups.includes(dashed)) score += 2;
+    else if (text.includes(term) || text.includes(dashed)) score += 1;
   }
   return score;
 }

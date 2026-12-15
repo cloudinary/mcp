@@ -4,6 +4,11 @@
   "mcpName": "com.cloudinary/mcp",
   "homepage": "https://cloudinary.com/documentation/cloudinary_llm_mcp",
   "author": "Cloudinary",
+  "license": "MIT",
+  "files": [
+    "bin",
+    "esm"
+  ],
   "type": "module",
   "sideEffects": false,
   "bin": {

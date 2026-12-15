@@ -140,7 +140,7 @@ export function registerMCPExtensions(
     },
     annotations: {
       title: "Sign Upload",
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
       readOnlyHint: false,

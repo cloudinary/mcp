@@ -40,6 +40,9 @@ COPY --from=builder /app/bin ./bin
 
 LABEL io.modelcontextprotocol.server.name="com.cloudinary/mcp"
 
+# Run as the unprivileged node user
+USER node
+
 # Entrypoint to run the MCP server
 ENTRYPOINT ["node", "bin/mcp-server.js"]
 

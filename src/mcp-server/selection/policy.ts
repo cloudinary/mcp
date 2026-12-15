@@ -41,6 +41,12 @@ export class Policy {
   private readonly forcedLevel: DynamicLevel | undefined;
 
   constructor(options: PolicyOptions, catalog: ToolCatalog) {
+    if (options.limit !== undefined && options.limit.trim() === "") {
+      throw new SelectionError(
+        "invalid_component",
+        "A limit cannot be empty.",
+      );
+    }
     const limit = Selection.parse(options.limit ?? "");
     const { flags, levels, anyLevel, formats } = limit.settings;
     if (formats.length > 0) {

@@ -147,6 +147,7 @@ import { tool$videoElementsDeleteVideoElement } from "./tools/videoElementsDelet
 import { tool$videoElementsGetVideoElements } from "./tools/videoElementsGetVideoElements.js";
 import { tool$videoElementsUploadVideoElement } from "./tools/videoElementsUploadVideoElement.js";
 import { tool$videoGenerateCreateVideoGenerateJob } from "./tools/videoGenerateCreateVideoGenerateJob.js";
+import { debugLogger } from "./selection/operator.js";
 import { tool$videoGenerateGetVideoGenerateJobStatus } from "./tools/videoGenerateGetVideoGenerateJobStatus.js";
 
 type AnyToolDefinition = ToolDefinition<ZodRawShape | undefined>;
@@ -182,13 +183,7 @@ export function createMCPServer(deps: {
       serverIdx: deps.serverIdx,
       region: deps.region,
       host: deps.host,
-      debugLogger: deps.logger.level === "debug"
-        ? {
-          log: (...args) => console.log(...args),
-          group: (...args) => console.group(...args),
-          groupEnd: (...args) => console.groupEnd(...args),
-        }
-        : undefined,
+      debugLogger: debugLogger(deps.logger.level),
     }));
 
   const scopes = new Set(deps.scopes);

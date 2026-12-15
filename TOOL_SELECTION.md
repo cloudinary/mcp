@@ -30,7 +30,7 @@ The server has well over a hundred tools. Loading all of them into a model's con
 | One part of a module | `/mcp/assets:folders` |
 | Single tools | `/mcp/op_upload-asset/op_search-assets` |
 | Read-only tools only | `/mcp/all/readonly` |
-| No deletes | `/mcp/core/-destructive` |
+| No destructive tools (delete, overwrite, upload) | `/mcp/core/-destructive` |
 | Everything except one module | `/mcp/all/-analysis` |
 | Everything, through a few search-and-execute tools | `/mcp/all/fl_dynamic` |
 | Lists returned as CSV when that is smaller | `/mcp/core/f_auto` |
@@ -103,7 +103,7 @@ Every tool is in one tier, taken from its annotations:
 |---|---|
 | read | Does not change anything |
 | write | Creates or changes data |
-| destructive | Deletes or overwrites data |
+| destructive | Deletes or overwrites data. Besides the delete tools this includes upload, rename, update and upload signing, which can replace an existing asset |
 
 ## The selection syntax
 
@@ -147,7 +147,7 @@ The keyed forms (`t_`, `m_`) and the plain words select the same thing. Use the 
 | Value | Removes |
 |---|---|
 | `write` | Everything that is not read-only. `readonly` is the short form. |
-| `destructive` | Tools that delete or overwrite |
+| `destructive` | The destructive tier: tools that delete or overwrite, including upload, rename and update |
 | a keyed item (`t_video`, `m_video`, `m_video:live-streams`, `op_delete-asset`) | That preset, module, sub-module or tool |
 | a plain word | The preset of that name, else the module, else the tool |
 
@@ -178,7 +178,7 @@ Turn it on with the `dynamic` flag. An optional level chooses the layout:
 | Flag | Tools listed | Use when |
 |---|---|---|
 | `fl_dynamic:1` | `cloudinary` (with `action`: `search`, `describe` or `execute`) | The client has a tight tool budget |
-| `fl_dynamic:2` or `fl_dynamic` | `search_tools`, `describe_tool`, `execute_read`, `execute_write`, `execute_destructive` | The client approves tool calls by tool; reads can be auto-approved and deletes always confirmed |
+| `fl_dynamic:2` or `fl_dynamic` | `search_tools`, `describe_tool`, `execute_read`, `execute_write`, `execute_destructive` | The client approves tool calls by tool; reads can be auto-approved and destructive calls always confirmed |
 | `fl_dynamic:3` | `search_tools`, `describe_tool`, `execute` | You want the smallest familiar layout |
 
 At level 2 an executor is listed only if the selection has tools of its tier, and each executor refuses tools of another tier. `/mcp/all/readonly/fl_dynamic` lists `search_tools`, `describe_tool` and `execute_read`.
@@ -333,7 +333,7 @@ A command-line flag takes priority over its environment variable. All of these c
 The limit is the outer bound of what can be served.
 
 ```bash
-# No connection can delete anything
+# No connection gets a destructive tool
 npx @cloudinary/mcp serve --limit all/x_destructive
 
 # A read-only server
@@ -345,14 +345,14 @@ npx @cloudinary/mcp start --limit core/readonly
 
 On the command line, write excludes with `x_`, not with a minus sign: a value that starts with `-` is read as a flag.
 
-- A request that asks for a tool outside the limit does not get an error; the tool is simply not there. `/mcp/all` on a server limited to `core/x_destructive` serves `core` without its deleting tools.
+- A request that asks for a tool outside the limit does not get an error; the tool is simply not there. `/mcp/all` on a server limited to `core/x_destructive` serves `core` without its destructive tools.
 - `default` reaches every tool, so it does not narrow a limit. Use `core` to limit a server to the everyday tools.
 - If the limit names flags, those are the only flags a request may use. `--limit all/fl_dynamic` allows dynamic mode at any level. `--limit all/fl_dynamic:2` allows it at level 2 only; a request for `fl_dynamic:1` gets `mode_not_available`. In both, `inline_schemas` is ignored. A limit without flags leaves the flags open.
 - The `default` preset adapts to the limit: its dynamic part is served at a level the limit allows (the first one named, when level 2 is not among them), and left out when the limit allows no dynamic level. A dynamic flag in the request itself does not adapt; it gets `mode_not_available`.
 - A limit does not turn dynamic mode on. It only allows it. Use `--mode dynamic` to force it.
 - Dynamic mode is not served when the limit removes all of its tools.
 - A limit cannot set an output format.
-- An invalid limit stops the server at start-up.
+- An invalid or empty limit stops the server at start-up.
 
 In a client configuration:
 
@@ -421,7 +421,7 @@ An invalid selection is answered with HTTP 400 before any MCP message is process
 
 | Goal | Selection |
 |---|---|
-| A DAM assistant that cannot delete | `/mcp/core/-destructive` |
+| A DAM assistant that cannot delete or overwrite | `/mcp/core/-destructive` |
 | A reporting agent | `/mcp/all/readonly/f_auto` |
 | A video team | `/mcp/core/video` |
 | Live streaming only | `/mcp/video:live-streams` |
@@ -432,4 +432,4 @@ An invalid selection is answered with HTTP 400 before any MCP message is process
 | The everyday tools listed, the rest on demand | `/mcp` |
 | The everyday tools and nothing else | `/mcp/core` |
 | Two tools and nothing else | `/mcp/op_upload-asset/op_search-assets` |
-| A shared server where nobody deletes | `serve --limit all/x_destructive` |
+| A shared server with no destructive tools | `serve --limit all/x_destructive` |

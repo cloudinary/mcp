@@ -231,10 +231,11 @@ export function featureFlag(name: string): string {
   return flag;
 }
 
-// Returns the decoded part of the path after /mcp.
+// Returns the decoded part of the path after /mcp, in lower case.
 function selectionPath(pathname: string): string {
-  const at = pathname.indexOf(MCP_PATH);
-  const rest = at < 0 ? "" : pathname.slice(at + MCP_PATH.length);
+  const path = pathname.toLowerCase();
+  const at = path.indexOf(MCP_PATH);
+  const rest = at < 0 ? "" : path.slice(at + MCP_PATH.length);
   try {
     return decodeURIComponent(rest).replace(/^\/+|\/+$/g, "");
   } catch {

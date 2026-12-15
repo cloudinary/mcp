@@ -47,10 +47,11 @@ To change what a generated tool looks like (name, description, parameters, annot
 
 | File | Edit |
 |---|---|
-| `src/mcp-server/server.ts` | `createMCPServer` accepts `instructions` and `wrapTool`; wraps each tool with `wrapTool` before registering it; returns `toolMap` and `getClient` |
+| `src/mcp-server/server.ts` | `createMCPServer` accepts `instructions` and `wrapTool`; wraps each tool with `wrapTool` before registering it; returns `toolMap` and `getClient`; the SDK's debug logger comes from `debugLogger` |
+| `src/mcp-server/tools.ts` | `buildSDK` takes the SDK's debug logger from `debugLogger` |
 | `src/mcp-server/flags.ts` | `limit` and `features` in `MCPServerFlags` |
 | `src/mcp-server/cli/serve/command.ts`, `cli/start/command.ts` | `--limit` and `--features` flags; `--mode` from `modeFlag` |
-| `src/mcp-server/cli/serve/impl.ts` | Builds the policy once; routes `/mcp` and `/mcp/*selection`; calls `rejectInvalidSelection`, then `createServerForRequest` |
+| `src/mcp-server/cli/serve/impl.ts` | Builds the policy once; routes `/mcp` and `/mcp/*selection`; calls `rejectInvalidSelection`, then `createServerForRequest`; with `--disable-static-auth`, calls `dropStaticCredentials` before anything else |
 | `src/mcp-server/cli/start/impl.ts` | stdio and SSE servers are created with `createServerForRequest(undefined, ...)` and the policy |
 
 Everything else about selection lives in `src/mcp-server/selection/`. New behaviour goes there, not into generated files.
@@ -69,6 +70,7 @@ The generator compiles its own output before it merges these edits back, with th
 | `names.ts` | Syntax keys, `normalize()` (case-insensitive, `_` equals `-`), reserved names |
 | `catalog.ts` | `ToolCatalog`: every tool definition joined with its groups and tier; name lookups |
 | `generated.ts` | The hand edits of the generated server files, typed for the rest of this folder |
+| `operator.ts` | `debugLogger` (debug output without the Authorization header) and `dropStaticCredentials` (removes the operator's credentials from the environment) |
 | `selection.ts` | `Selection`: parses path, query and headers; resolves them to a `ResolvedSelection` |
 | `policy.ts` | `Policy`: what the operator allows; narrows a resolved selection |
 | `dynamic.ts` | Dynamic mode: the search, describe and execute tools at levels 1-3 |

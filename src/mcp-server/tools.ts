@@ -12,6 +12,7 @@ import { shouldForwardToolMeta } from "./apps/tool-hooks.js";
 import { ConsoleLogger } from "./console-logger.js";
 import { MCPServerFlags } from "./flags.js";
 import { MCPScope, mcpScopes } from "./scopes.js";
+import { debugLogger } from "./selection/operator.js";
 import {
   mcpInputSchema,
   MCPServerContext,
@@ -541,12 +542,6 @@ export function buildSDK(
       cliFlags["api-host"],
       disableStaticAuth,
     ),
-    debugLogger: logger.level === "debug"
-      ? {
-        log: (...args) => console.log(...args),
-        group: (...args) => console.group(...args),
-        groupEnd: (...args) => console.groupEnd(...args),
-      }
-      : undefined,
+    debugLogger: debugLogger(logger.level),
   });
 }

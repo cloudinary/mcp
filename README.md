@@ -385,7 +385,7 @@ npx @cloudinary/mcp serve   # http://localhost:2718/mcp
 | `/mcp/assets:folders` | One part of a module |
 | `/mcp/op_upload-asset/op_search-assets` | Single tools |
 | `/mcp/all/readonly` | Read-only tools |
-| `/mcp/core/x_destructive` | Everything in `core` that does not delete |
+| `/mcp/core/x_destructive` | `core` without its destructive tools: the ones that delete or overwrite, including upload, rename and update |
 | `/mcp/all/fl_dynamic` | Every tool, through a few search-and-execute tools (see [Progressive Discovery](#progressive-discovery)) |
 | `/mcp/core/f_auto` | List results as CSV when that is smaller |
 
@@ -407,7 +407,7 @@ The same selection can be sent as query parameters (`/mcp?modules=video&readonly
 }
 ```
 
-`--limit` (or `CLOUDINARY_MCP_LIMIT`) also works on `serve`, where it caps what any URL can select: a server started with `--limit all/x_destructive` never serves a tool that deletes.
+`--limit` (or `CLOUDINARY_MCP_LIMIT`) also works on `serve`, where it caps what any URL can select: a server started with `--limit all/x_destructive` never serves a destructive tool.
 
 See the [Tool Selection Guide](TOOL_SELECTION.md) for the full syntax, sub-modules, dynamic levels, output formats, headers, precedence and error codes.
 
