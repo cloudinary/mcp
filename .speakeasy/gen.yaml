@@ -1,6 +1,5 @@
 configVersion: 2.0.0
 generation:
-  repoUrl: https://github.com/cloudinary/mcp.git
   sdkClassName: Cloudinary
   maintainOpenAPIOrder: true
   usageSnippets:
@@ -34,6 +33,7 @@ generation:
     generateTests: false
     generateNewTests: true
     skipResponseBodyAssertions: false
+  repoUrl: https://github.com/cloudinary/mcp.git
 mcp-typescript:
   version: 0.1.0
   additionalDependencies:

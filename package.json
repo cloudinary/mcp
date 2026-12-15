@@ -11,6 +11,10 @@
   ],
   "type": "module",
   "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cloudinary/mcp.git"
+  },
   "bin": {
     "cloudinary-mcp": "bin/mcp-server.js",
     "mcp": "bin/mcp-server.js"
@@ -61,9 +65,5 @@
   },
   "engines": {
     "node": ">=20.19.0"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/cloudinary/mcp.git"
   }
 }
