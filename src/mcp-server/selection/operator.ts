@@ -2,7 +2,7 @@
  * Operator-side helpers for the generated server code: debug logging and static credentials.
  */
 
-import { env, resetEnv } from "../../lib/env.js";
+import { envSchema, resetEnv } from "../../lib/env.js";
 import type { Logger } from "../../lib/logger.js";
 
 // Environment variables that carry the operator's credentials.
@@ -23,9 +23,14 @@ export function redact(message: unknown): unknown {
     : message;
 }
 
+// Reads CLOUDINARY_DEBUG without env(), which would cache the environment before the SDK's hooks complete it.
+function debugRequested(): boolean {
+  return envSchema.parse(process.env).CLOUDINARY_DEBUG === true;
+}
+
 // Returns the SDK's debug logger when debug output is on; it never prints the Authorization header.
 export function debugLogger(level: string): Logger | undefined {
-  if (level !== "debug" && !env().CLOUDINARY_DEBUG) return undefined;
+  if (level !== "debug" && !debugRequested()) return undefined;
   return {
     log: (message, ...args) => console.log(redact(message), ...args),
     group: (...args) => console.group(...args),
