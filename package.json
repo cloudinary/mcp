@@ -1,9 +1,13 @@
 {
   "name": "@cloudinary/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Cloudinary",
   "type": "module",
   "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cloudinary/mcp.git"
+  },
   "bin": {
     "@cloudinary/mcp": "bin/mcp-server.js",
     "mcp": "bin/mcp-server.js"

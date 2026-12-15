@@ -6,7 +6,7 @@
   "description": "Cloudinary MCP Server",
   "display_name": "Cloudinary",
   "documentation": "https://cloudinary.com/documentation/cloudinary_llm_mcp",
-  "homepage": "https://github.com/cloudinary/cloudinary-mcp",
+  "homepage": "https://github.com/cloudinary/mcp",
   "icon": "icon.png",
   "keywords": [
     "cloudinary",
@@ -27,7 +27,7 @@
   "prompts": [],
   "repository": {
     "type": "git",
-    "url": "https://github.com/cloudinary/cloudinary-mcp.git"
+    "url": "https://github.com/cloudinary/mcp.git"
   },
   "screenshots": [
     "icon.png"
@@ -71,7 +71,7 @@
       "type": "string"
     }
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "tools": [
     {
       "name": "upload-asset",
