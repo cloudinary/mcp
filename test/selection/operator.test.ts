@@ -17,6 +17,7 @@ const CREDENTIALS = {
 afterEach(() => {
   for (const name of Object.keys(CREDENTIALS)) delete process.env[name];
   delete process.env["CLOUDINARY_DEBUG"];
+  delete process.env["CLOUDINARY_CLOUD_NAME"];
   resetEnv();
 });
 
@@ -52,6 +53,13 @@ describe("debugLogger", () => {
     process.env["CLOUDINARY_DEBUG"] = "true";
     resetEnv();
     expect(debugLogger("info")).toBeDefined();
+  });
+
+  test("does not cache the environment before the SDK reads it", () => {
+    resetEnv();
+    debugLogger("info");
+    process.env["CLOUDINARY_CLOUD_NAME"] = "late";
+    expect(env().CLOUDINARY_CLOUD_NAME).toBe("late");
   });
 
   test("prints headers without the Authorization value", () => {

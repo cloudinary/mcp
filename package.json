@@ -12,7 +12,7 @@
   "type": "module",
   "sideEffects": false,
   "bin": {
-    "@cloudinary/mcp": "bin/mcp-server.js",
+    "cloudinary-mcp": "bin/mcp-server.js",
     "mcp": "bin/mcp-server.js"
   },
   "scripts": {
@@ -64,6 +64,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/cloudinary/mcp.git"
+    "url": "git+https://github.com/cloudinary/mcp.git"
   }
 }
