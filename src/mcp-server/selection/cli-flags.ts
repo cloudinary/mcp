@@ -10,6 +10,14 @@ export const limitFlag = {
   parse: (value: string) => value,
 };
 
+export const selectFlag = {
+  kind: "parsed" as const,
+  brief:
+    "Serve this selection, in the syntax of the URL path after /mcp/ (e.g. core,fl_dynamic/f_csv). Env: CLOUDINARY_MCP_SELECT.",
+  optional: true as const,
+  parse: (value: string) => value,
+};
+
 export const featuresFlag = {
   kind: "parsed" as const,
   brief:

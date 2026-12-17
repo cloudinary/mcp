@@ -29,6 +29,8 @@ export type PolicyOptions = {
   annotationFilter?: MCPToolAnnotationFilter | undefined;
   // Serve every request through the dynamic tools at this level.
   forcedLevel?: DynamicLevel | undefined;
+  // Selection served when there is no request (stdio), in the syntax of the URL path after /mcp/.
+  select?: string | undefined;
 };
 
 export class Policy {
@@ -39,6 +41,8 @@ export class Policy {
   private readonly levels: Set<DynamicLevel>;
   private readonly features: string[];
   private readonly forcedLevel: DynamicLevel | undefined;
+  // Selection served when there is no request; undefined serves every allowed tool.
+  readonly select: string | undefined;
 
   constructor(options: PolicyOptions, catalog: ToolCatalog) {
     if (options.limit !== undefined && options.limit.trim() === "") {
@@ -47,6 +51,13 @@ export class Policy {
         "A limit cannot be empty.",
       );
     }
+    if (options.select !== undefined && options.select.trim() === "") {
+      throw new SelectionError(
+        "invalid_component",
+        "A selection cannot be empty; use default for the default tools.",
+      );
+    }
+    this.select = options.select?.trim();
     const limit = Selection.parse(options.limit ?? "");
     const { flags, levels, anyLevel, formats } = limit.settings;
     if (formats.length > 0) {

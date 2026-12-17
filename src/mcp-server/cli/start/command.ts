@@ -10,7 +10,7 @@ import { ServerRegion } from "../../../lib/config.js";
 import { mcpAppsFlag } from "../../apps/cli-flag.js";
 import { consoleLoggerLevels } from "../../console-logger.js";
 import { mcpScopes } from "../../scopes.js";
-import { featuresFlag, limitFlag, modeFlag } from "../../selection/cli-flags.js";
+import { featuresFlag, limitFlag, modeFlag, selectFlag } from "../../selection/cli-flags.js";
 
 export const startCommand = buildCommand({
   loader: async () => {
@@ -116,6 +116,7 @@ export const startCommand = buildCommand({
       "mcp-apps": mcpAppsFlag,
       limit: limitFlag,
       features: featuresFlag,
+      select: selectFlag,
       "log-level": {
         kind: "enum",
         brief: "The log level to use for the server",

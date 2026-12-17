@@ -24,6 +24,7 @@ export type ServerDeps = Parameters<typeof createMCPServer>[0] & {
 export type SelectionFlags = MCPServerFlags & {
   readonly limit?: string | undefined;
   readonly features?: string[] | undefined;
+  readonly select?: string | undefined;
 };
 
 export type CreatedServer = {
