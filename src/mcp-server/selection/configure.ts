@@ -1,0 +1,107 @@
+/*
+ * The configure-mcp tool: what the connection serves, for the model and the configuration app.
+ */
+
+import type { CallToolResult } from "@modelcontextprotocol/server";
+import { isRemoteMCP } from "../../hooks/runtimeMode.js";
+import type { AnyToolDefinition } from "./catalog.js";
+import { MODULES } from "./groups.js";
+import type { ResolvedSelection } from "./selection.js";
+
+export const CONFIGURE_TOOL = "configure-mcp";
+
+export type McpConfig = {
+  surface: "hosted" | "local";
+  run: "stdio" | "url";
+  url?: string;
+  listed: string[];
+  onDemand: string[];
+  level: number;
+  format: string;
+  features: string[];
+};
+
+// The connection's URL: the server's origin and the path the client connected to.
+function urlOf(origin: string, req: Request | undefined): string {
+  const path = req ? new URL(req.url).pathname : "/mcp";
+  return origin.replace(/\/+$/, "") + path;
+}
+
+// What a request is served, and how the client reaches the server.
+export function mcpConfigOf(
+  req: Request | undefined,
+  selection: ResolvedSelection,
+): McpConfig {
+  const served = {
+    listed: selection.named,
+    onDemand: selection.dynamic,
+    level: selection.level,
+    format: selection.format,
+    features: selection.features,
+  };
+  const hostedOrigin = isRemoteMCP() ? process.env["OAUTH_WRAPPER_ORIGIN"] : undefined;
+  if (hostedOrigin) {
+    return { surface: "hosted", run: "url", url: urlOf(hostedOrigin, req), ...served };
+  }
+  if (req) {
+    return { surface: "local", run: "url", url: urlOf(new URL(req.url).origin, req), ...served };
+  }
+  return { surface: "local", run: "stdio", ...served };
+}
+
+// The server's configuration page opened on the connection's selection.
+export function pageOf(url: string): string {
+  const { origin, pathname } = new URL(url);
+  return `${origin}/#${pathname}`;
+}
+
+const GUIDE_URL = "https://github.com/cloudinary/mcp/blob/main/TOOL_SELECTION.md";
+
+// How to write a selection, in brief, for a model asked to make one.
+function syntaxLines(config: McpConfig): string[] {
+  const base = config.url ? new URL(config.url).origin + "/mcp" : "/mcp";
+  return [
+    "",
+    `To write a selection for the user: ${config.url ? `${base}/<components>` : "start --select <components>, the part of a server URL after /mcp/"}. With no components the default is served.`,
+    "- Components are separated by \"/\" and add up. Items inside a component are separated by \",\" and apply to that component only; in a component of their own they apply to the whole selection.",
+    `- Select with one of: a preset (default, core, all), a module (${Object.keys(MODULES).join(", ")}), module:sub-module, or op_<tool>. One per component.`,
+    "- Remove with -<item>, for example -m_video, -op_delete-asset, -destructive. readonly keeps only read-only tools.",
+    "- fl_dynamic serves the tools through search instead of listing them; fl_dynamic:1 behind one tool, fl_dynamic:3 behind one executor. f_csv or f_auto return list results as CSV.",
+    `- Examples: ${base}/core/video,fl_dynamic lists core and serves video through search; ${base}/all/-m_analysis/readonly is every read-only tool outside analysis.`,
+    `- An unknown name is an error that lists the valid ones. Full guide: ${GUIDE_URL}`,
+  ];
+}
+
+// The tool result: a summary for the model and the full configuration for the app.
+export function configureResult(config: McpConfig): CallToolResult {
+  const lines = [
+    config.url
+      ? `Server URL: ${config.url}`
+      : "This server runs over stdio, started by the client.",
+    config.listed.length > 0
+      ? `Listed tools (${config.listed.length}): ${config.listed.join(", ")}`
+      : "No tools are in the tool list.",
+    config.onDemand.length > 0
+      ? `Found through search (${config.onDemand.length}, dynamic level ${config.level}): ${config.onDemand.join(", ")}`
+      : "No tools are found through search.",
+    `Output format: ${config.format}.${config.features.length > 0 ? ` Features: ${config.features.join(", ")}.` : ""}`,
+    "The tools cannot be changed from the chat. The user picks them in the app shown with this result, copies the new server URL or client configuration, replaces it in the client and reconnects.",
+    ...(config.url
+      ? [`If the client does not show the app, give the user this link to the same page: ${pageOf(config.url)}`]
+      : []),
+    ...syntaxLines(config),
+  ];
+  return {
+    content: [{ type: "text", text: lines.join("\n") }],
+    structuredContent: config,
+  };
+}
+
+// The tool with the configuration of this request.
+export function withMcpConfig<D extends AnyToolDefinition>(
+  def: D,
+  config: McpConfig,
+): D {
+  if (def.name !== CONFIGURE_TOOL) return def;
+  return { ...def, tool: async () => configureResult(config) };
+}

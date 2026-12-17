@@ -18,6 +18,10 @@ export type DynamicOptions = {
   level: DynamicLevel;
   // Return the input schema of the best search hits.
   inlineSchemas: boolean;
+  // The app resource of an executor, when it can run a tool with an app.
+  appUriOf?: (executor: string) => string | undefined;
+  // Tools the executors run that search and describe leave out.
+  hidden?: CatalogEntry[];
 };
 
 const SEARCH_TOOL = "search_tools";
@@ -26,6 +30,17 @@ const DESCRIBE_TOOL = "describe_tool";
 const EXECUTE_TOOL = "execute";
 // The one tool of level 1.
 const SINGLE_TOOL = "cloudinary";
+
+// Actions of the level 1 tool that only read the catalog.
+const PUBLIC_ACTIONS = ["search", "describe"];
+
+// Whether a call to a dynamic tool only reads the catalog and needs no credentials.
+export function isPublicDynamicCall(name: string, args: unknown): boolean {
+  if (name === SEARCH_TOOL || name === DESCRIBE_TOOL) return true;
+  if (name !== SINGLE_TOOL) return false;
+  const action = (args as { action?: unknown } | null | undefined)?.action;
+  return typeof action === "string" && PUBLIC_ACTIONS.includes(action);
+}
 
 const TIERS: Tier[] = ["read", "write", "destructive"];
 
@@ -155,7 +170,7 @@ export async function executeTier(
 }
 
 // Returns the first paragraph of a tool description.
-function summary(description: string): string {
+export function summary(description: string): string {
   return description.split(/\n\s*\n/)[0]?.trim() ?? "";
 }
 
@@ -174,7 +189,7 @@ function matchScore(entry: CatalogEntry, terms: string[]): number {
   return score;
 }
 
-function inputSchemaOf(entry: CatalogEntry): unknown {
+export function inputSchemaOf(entry: CatalogEntry): unknown {
   return entry.def.args
     ? mcpInputSchema(entry.def.args)["~standard"].jsonSchema
       .input({ target: "draft-2020-12" })
@@ -252,17 +267,27 @@ const READ_ONLY_HINTS = {
   openWorldHint: false,
 };
 
+// The dynamic tool that runs a tool of the tier at the level.
+export function executorName(level: DynamicLevel, tier: Tier): string {
+  return level === 1 ? SINGLE_TOOL : level === 3 ? EXECUTE_TOOL : TIER_EXECUTORS[tier];
+}
+
 // Registers the dynamic tools for the entries, laid out as the level asks.
 export function registerDynamicMode(
   server: McpServer,
   entries: CatalogEntry[],
   getSDK: () => CloudinaryCore,
-  { level, inlineSchemas }: DynamicOptions,
+  { level, inlineSchemas, appUriOf, hidden = [] }: DynamicOptions,
 ): void {
   const selected = new Map(entries.map((e) => [e.def.name, e]));
+  const runnable = new Map([...selected, ...hidden.map((e) => [e.def.name, e] as const)]);
+  const appMeta = (executor: string) => {
+    const resourceUri = appUriOf?.(executor);
+    return resourceUri ? { _meta: { ui: { resourceUri } } } : {};
+  };
 
   if (level === 1) {
-    registerSingleTool(server, entries, selected, getSDK, inlineSchemas);
+    registerSingleTool(server, entries, selected, runnable, getSDK, inlineSchemas, appMeta(SINGLE_TOOL));
     return;
   }
 
@@ -292,9 +317,10 @@ export function registerDynamicMode(
         "Execute a tool by name. This can run any available tool, including ones that change or delete data.",
       inputSchema: executeInput,
       annotations: executorHints("Execute Tool", entries),
+      ...appMeta(EXECUTE_TOOL),
     }, async (args, ctx) =>
       executeTool(
-        selected,
+        runnable,
         args.name,
         args.arguments,
         getSDK,
@@ -314,10 +340,11 @@ export function registerDynamicMode(
         `Execute ${tier[0]?.toUpperCase()}${tier.slice(1)} Tool`,
         ofTier,
       ),
+      ...appMeta(TIER_EXECUTORS[tier]),
     }, async (args, ctx) =>
       executeTier(
         tier,
-        selected,
+        runnable,
         args.name,
         args.arguments,
         getSDK,
@@ -331,8 +358,10 @@ function registerSingleTool(
   server: McpServer,
   entries: CatalogEntry[],
   selected: Map<string, CatalogEntry>,
+  runnable: Map<string, CatalogEntry>,
   getSDK: () => CloudinaryCore,
   inlineSchemas: boolean,
+  appMeta: { _meta?: { ui: { resourceUri: string } } },
 ): void {
   const executorOf = () => SINGLE_TOOL;
 
@@ -349,6 +378,7 @@ function registerSingleTool(
       arguments: toolArguments,
     }),
     annotations: executorHints("Cloudinary Tools", entries),
+    ...appMeta,
   }, async (args, ctx) => {
     if (args.action === "search") {
       return searchTools(
@@ -365,7 +395,7 @@ function registerSingleTool(
     }
     return args.name
       ? executeTool(
-        selected,
+        runnable,
         args.name,
         args.arguments,
         getSDK,

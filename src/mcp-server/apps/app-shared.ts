@@ -703,8 +703,7 @@ class MCPApp {
   }
   connect() {
     console.log(LOG_PREFIX, "connecting…");
-    window.addEventListener("message", (ev) => {
-      const m = ev.data;
+    const receive = (m) => {
       if (!m || m.jsonrpc !== "2.0") return;
       if (m.method) console.log(LOG_PREFIX, "recv notification:", m.method);
       else if (m.id != null) console.log(LOG_PREFIX, "recv response id=" + m.id);
@@ -729,7 +728,18 @@ class MCPApp {
           cb.resolve(m.result);
         }
       }
-    });
+    };
+    window.addEventListener("message", (ev) => receive(ev.data));
+    // Opened by the router: the host is initialized already; take what it sent so far.
+    const routed = window.__MCP_ROUTED__;
+    if (routed) {
+      const kept = routed.messages || [];
+      routed.messages = null;
+      return Promise.resolve(routed.init).then(function(init) {
+        kept.forEach(receive);
+        return init;
+      });
+    }
     return this._rpc("ui/initialize", {
       protocolVersion: "2026-01-26",
       appInfo: { name: this.info.name, version: this.info.version },
@@ -741,6 +751,17 @@ class MCPApp {
   }
   callServerTool(params) {
     console.log(LOG_PREFIX, "calling tool:", params.name);
+    // On a connection with dynamic tools, a tool may be reached only through an executor.
+    const calls = window.__MCP_CALLS__;
+    if (calls) {
+      const how = calls[params.name];
+      if (!how) return Promise.reject(new Error("The tool " + params.name + " is not available on this connection."));
+      if (how.via) {
+        const args = { name: params.name, arguments: params.arguments || {} };
+        if (how.single) args.action = "execute";
+        params = Object.assign({}, params, { name: how.via, arguments: args });
+      }
+    }
     return this._rpc("tools/call", params, TOOL_CALL_TIMEOUT_MS);
   }
   _rpc(method, params, timeoutMs) {

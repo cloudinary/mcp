@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+import type { McpApp } from "../../src/mcp-server/apps/config.ts";
+import { MCP_APPS } from "../../src/mcp-server/apps/config.ts";
+import { appRoutingOf, getRouterHtml, injectAppCalls, routerUri } from "../../src/mcp-server/apps/router.ts";
+import { createConsoleLogger } from "../../src/mcp-server/console-logger.ts";
+import { createServerForRequest } from "../../src/mcp-server/selection/server.ts";
+
+type Registered = Record<string, { _meta?: { ui?: { resourceUri?: string } } }>;
+
+// The server of a path, its routing, and the app resource of each tool that declares one.
+function serve(path: string, mcpApps: McpApp[] = [...MCP_APPS]) {
+  const { server } = createServerForRequest(new Request(`http://localhost${path}`), {
+    logger: createConsoleLogger("error"),
+    mcpApps,
+  });
+  const tools = (server as unknown as { _registeredTools: Registered })._registeredTools;
+  const apps = Object.fromEntries(
+    Object.entries(tools).flatMap(([name, t]) => t._meta?.ui?.resourceUri ? [[name, t._meta.ui.resourceUri]] : []),
+  );
+  return { routing: appRoutingOf(server), apps };
+}
+
+const READ_APPS = ["configure-mcp", "get-asset-details", "list-files", "list-images", "list-videos", "search-assets"];
+
+describe("executors declare the router app", () => {
+  test("level 2: one router per tier executor that runs a tool with an app", () => {
+    const { routing, apps } = serve("/mcp/all,fl_dynamic");
+    expect(apps).toEqual({
+      execute_read: routerUri("execute_read"),
+      execute_destructive: routerUri("execute_destructive"),
+    });
+    expect(Object.keys(routing!.routers["execute_read"]!).sort()).toEqual(READ_APPS);
+    expect(routing!.routers["execute_destructive"]).toEqual({ "upload-asset": "asset-upload" });
+    expect(routing!.routers["execute_write"]).toBeUndefined();
+  });
+
+  test("level 3: the one executor", () => {
+    const { routing, apps } = serve("/mcp/all,fl_dynamic:3");
+    expect(apps).toEqual({ execute: routerUri("execute") });
+    expect(Object.keys(routing!.routers["execute"]!).sort()).toEqual([...READ_APPS, "upload-asset"].sort());
+  });
+
+  test("level 1: the single tool", () => {
+    const { routing, apps } = serve("/mcp/all,fl_dynamic:1");
+    expect(apps).toEqual({ cloudinary: routerUri("cloudinary") });
+    expect(routing!.calls["list-images"]).toEqual({ via: "cloudinary", single: true });
+  });
+
+  test("mixed: listed tools keep their own app, the router covers the tools on demand", () => {
+    const { routing, apps } = serve("/mcp");
+    expect(apps["list-images"]).toBe("ui://cloudinary/asset-gallery/list-images.html");
+    expect(apps["execute_read"]).toBe(routerUri("execute_read"));
+    expect(apps["execute_destructive"]).toBeUndefined();
+    expect(routing!.routers).toEqual({ execute_read: { "configure-mcp": "mcp-config" } });
+    expect(routing!.calls["list-images"]).toEqual({});
+    expect(routing!.calls["configure-mcp"]).toEqual({ via: "execute_read" });
+  });
+
+  test("readonly: no router for an executor that is not there, and removed tools are not callable", () => {
+    const { routing, apps } = serve("/mcp/all,fl_dynamic/readonly");
+    expect(apps).toEqual({ execute_read: routerUri("execute_read") });
+    expect(routing!.calls["upload-asset"]).toBeUndefined();
+  });
+
+  test("apps off: no router", () => {
+    expect(serve("/mcp/all,fl_dynamic", []).apps).toEqual({});
+  });
+
+  test("one app on: the router covers only its tools", () => {
+    const { routing, apps } = serve("/mcp/all,fl_dynamic", ["asset-upload"]);
+    expect(apps).toEqual({ execute_destructive: routerUri("execute_destructive") });
+    expect(routing!.routers).toEqual({ execute_destructive: { "upload-asset": "asset-upload" } });
+  });
+
+  test("no dynamic tools: no routing", () => {
+    const { routing, apps } = serve("/mcp/core");
+    expect(routing).toBeUndefined();
+    expect(Object.values(apps).some((uri) => uri.includes("/router/"))).toBe(false);
+  });
+});
+
+describe("pages", () => {
+  test("the router holds each app once and its tools", () => {
+    const html = getRouterHtml({ "list-images": "asset-gallery", "list-videos": "asset-gallery" }, (app) => `<html><head></head><body>${app}</script></body></html>`);
+    expect(html).toContain('var TOOLS={"list-images":"asset-gallery","list-videos":"asset-gallery"}');
+    expect(html.match(/asset-gallery\\u003c\/script>/g)).toHaveLength(1);
+    // Nothing in the embedded pages can close the router's own script.
+    expect(html.match(/<\/script>/g)).toHaveLength(1);
+  });
+
+  test("an app page gets the call map only on a connection with dynamic tools", () => {
+    const page = "<html><head></head><body></body></html>";
+    expect(injectAppCalls(page, undefined)).toBe(page);
+    expect(injectAppCalls(page, { calls: { a: { via: "execute_read" } }, routers: {} }))
+      .toContain('window.__MCP_CALLS__={"a":{"via":"execute_read"}};');
+  });
+});
