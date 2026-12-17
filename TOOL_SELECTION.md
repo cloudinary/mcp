@@ -3,6 +3,7 @@
 The server has well over a hundred tools. Loading all of them into a model's context is rarely what you want. This guide explains how to choose which tools a connection gets, how they are served, and how the person running the server can cap what any connection may ask for.
 
 - [Quick reference](#quick-reference)
+- [Building a selection without writing it](#building-a-selection-without-writing-it)
 - [Where a selection comes from](#where-a-selection-comes-from)
 - [Groups: presets, modules, sub-modules](#groups-presets-modules-sub-modules)
 - [The selection syntax](#the-selection-syntax)
@@ -31,20 +32,27 @@ The server has well over a hundred tools. Loading all of them into a model's con
 | Single tools | `/mcp/op_upload-asset/op_search-assets` |
 | Read-only tools only | `/mcp/all/readonly` |
 | No destructive tools (delete, overwrite, upload) | `/mcp/core/-destructive` |
-| Everything except one module | `/mcp/all/-analysis` |
+| Everything except one module | `/mcp/all/-m_analysis` |
 | Everything, through a few search-and-execute tools | `/mcp/all/fl_dynamic` |
 | Lists returned as CSV when that is smaller | `/mcp/core/f_auto` |
 
 Start the HTTP server with `npx @cloudinary/mcp serve` (port 2718 by default) and point your client at one of these URLs, for example `http://localhost:2718/mcp/core/video`.
+
+## Building a selection without writing it
+
+You do not have to write a selection by hand.
+
+- **The server's home page.** `serve` has a configuration page at its root, `http://localhost:2718/`. Pick a preset, or switch whole modules, sub-modules and single tools between listed, on demand and off. The page writes the shortest URL that serves your choice, checks it with the server's own parser, and gives the configuration for each client. It also opens on an existing selection: `http://localhost:2718/#/mcp/core/video`.
+- **The `configure-mcp` tool.** Ask the assistant which tools the connection has. The tool answers with the server URL, the listed tools and the tools found through search. A client that renders MCP Apps shows the same page inside the chat; any other client gets a link to it. The tools cannot be changed from the chat: copy the new URL or configuration into the client and reconnect. `configure-mcp` is listed in `all` and found through search in `default`.
 
 ## Where a selection comes from
 
 | Transport | How tools are chosen | With no selection |
 |---|---|---|
 | Streamable HTTP (`serve`) | Per request: URL path, query string, headers | `default` |
-| stdio and SSE (`start`) | Once, at start-up: `--limit`, `--tool`, `--scope`, `--mode` | every tool |
+| stdio (`start`) | Once, at start-up: `--select`, `--limit`, `--tool`, `--scope`, `--mode` | `default` |
 
-The path, query and header forms described below apply to `serve`. For `start`, use the [operator controls](#operator-controls): the `--limit` flag takes the same syntax as the path.
+The path, query and header forms described below apply to `serve`. For `start`, `--select` (or `CLOUDINARY_MCP_SELECT`) takes the part of the path after `/mcp/` and serves exactly what that URL would: `start --select core,fl_dynamic/f_csv` is `/mcp/core,fl_dynamic/f_csv`, and `start --select default` is `/mcp`. The [operator controls](#operator-controls) still apply on top of it.
 
 ## Groups: presets, modules, sub-modules
 
@@ -84,7 +92,7 @@ These presets are written over modules, so they gain a tool when one of their mo
 | `generation` | `image`, `video`, `video-prompts` |
 | `analysis` | `image`, `video` |
 | `video` | `live-streams`, `canvas`, `elements`, `streaming-profiles` |
-| `settings` | `upload-presets`, `upload-mappings`, `triggers`, `usage` |
+| `settings` | `upload-presets`, `upload-mappings`, `triggers`, `usage`, `mcp` |
 
 `video`, `analysis` and `structured-metadata` name both a preset and a module. A plain word is the preset; `m_` is the module:
 
@@ -217,7 +225,8 @@ With `fl_dynamic.inline_schemas`, the first 5 results of a search that has terms
 | `inline_schemas` | Search results carry input schemas |
 | `output_schemas` | Listed tools declare an output schema and return `structuredContent`, see [Output schemas](#output-schemas) |
 | `code` | Reserved. Not available in this server; requesting it is an error. |
-| `public`, `insiders` | Accepted, reserved for deployments that embed this server. No effect here. |
+| `public` | For a deployment that requires sign-in: the tool list is served without it, and calling a tool still needs it. No effect on `start` and `serve`. |
+| `insiders` | Accepted, reserved for deployments that embed this server. No effect here. |
 
 ## Output schemas
 

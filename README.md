@@ -18,7 +18,7 @@
   * [Available Tools](#available-tools)
   * [Tool Selection](#tool-selection)
   * [Custom Tools](#custom-tools)
-  * [Progressive Discovery](#progressive-discovery)
+  * [Dynamic Mode](#dynamic-mode)
 * [Development](#development)
   * [Building from Source](#building-from-source)
   * [Contributions](#contributions)
@@ -179,7 +179,7 @@ The MCP server supports the following environment variables:
 | `CLOUDINARY_MCP_APPS` | Override MCP Apps default (see [MCP Apps](#mcp-apps)) | No |
 | `CLOUDINARY_MCP_LIMIT` | Limit the tools any connection may select (see [Tool Selection](#tool-selection)) | No |
 | `CLOUDINARY_MCP_FEATURES` | Feature flags turned on for every connection (see [Tool Selection](#tool-selection)) | No |
-| `CLOUDINARY_MCP_MODE` | `dynamic`: serve every connection in dynamic mode, same as `--mode dynamic` (see [Tool Selection](#tool-selection)) | No |
+| `CLOUDINARY_MCP_SELECT` | Selection served by `start` over stdio, same as `--select` (see [Tool Selection](#tool-selection)) | No |
 
 ### CLOUDINARY_URL Format
 
@@ -226,7 +226,9 @@ When enabled, collected headers appear in an `_headers` field in the tool respon
 
 ### MCP Apps
 
-The server can expose interactive MCP UI **Apps** (spec-aligned with `io.modelcontextprotocol/ui`) that hosts can render alongside tool results — for example, an asset gallery for list results, a single-asset detail view, and an upload UI.
+The server can expose interactive MCP UI **Apps** (spec-aligned with `io.modelcontextprotocol/ui`) that hosts can render alongside tool results — for example, an asset gallery for list results, a single-asset detail view, an upload UI, and a tool picker for `configure-mcp` that shows the connection's tools and builds a new URL or client configuration.
+
+Apps also work for tools served through the dynamic tools (see [Tool Selection](#tool-selection)): the executor that runs the tool shows that tool's app.
 
 Apps are **enabled by default**. Use the `--mcp-apps` flag (available on both `start` and `serve`) or the `CLOUDINARY_MCP_APPS` environment variable to override this behaviour:
 
@@ -237,7 +239,7 @@ Apps are **enabled by default**. Use the `--mcp-apps` flag (available on both `s
 | `none` or `false` | Disable every app (kill-switch) |
 | comma-separated subset, e.g. `asset-gallery,asset-details` | Enable only the listed apps |
 
-Available app names: `asset-gallery`, `asset-details`, `asset-upload`.
+Available app names: `asset-gallery`, `asset-details`, `asset-upload`, `mcp-config`.
 
 ```bash
 # Disable all apps
@@ -251,6 +253,12 @@ CLOUDINARY_MCP_APPS=none npx @cloudinary/mcp start
 ```
 
 Precedence: CLI flag > environment variable > built-in default.
+
+### Skills
+
+The server serves the [Cloudinary skills](https://github.com/cloudinary-devs/skills) through the MCP skills extension (`io.modelcontextprotocol/skills`), so hosts that support it can discover and load them from the server. Every connection gets them, whatever tools it selects.
+
+The skills are named in `src/mcp-server/skills.json`. The build downloads their latest version and bundles it into the server, so a release carries the skills as they were when it was built.
 
 <!-- Start Authentication [security] -->
 
@@ -386,26 +394,28 @@ npx @cloudinary/mcp serve   # http://localhost:2718/mcp
 | `/mcp/op_upload-asset/op_search-assets` | Single tools |
 | `/mcp/all/readonly` | Read-only tools |
 | `/mcp/core/x_destructive` | `core` without its destructive tools: the ones that delete or overwrite, including upload, rename and update |
-| `/mcp/all/fl_dynamic` | Every tool, through a few search-and-execute tools (see [Progressive Discovery](#progressive-discovery)) |
+| `/mcp/all/fl_dynamic` | Every tool, through a few search-and-execute tools (see [Dynamic Mode](#dynamic-mode)) |
 | `/mcp/core/f_auto` | List results as CSV when that is smaller |
 
 Modules: `assets`, `collections`, `structured-metadata`, `transformations`, `generation`, `analysis`, `video`, `settings`. Each server that preceded this one has a preset with its tools: `asset-management`, `environment-config`, `structured-metadata`, `analysis`, `media-generation`, `video`. Names ignore case and treat `_` and `-` as the same. A name that does not exist returns HTTP 400 with the valid names.
 
 The same selection can be sent as query parameters (`/mcp?modules=video&readonly=true`) or headers (`cloudinary-modules: video`).
 
-**stdio (`start`)**: every tool is served unless you limit it. `--limit` takes the same syntax:
+**stdio (`start`)**: the `default` tools are served unless you select or limit them, as on the bare `/mcp` URL. `--select` takes the part of a URL after `/mcp/` and serves exactly what that URL would, including dynamic mode and output formats:
 
 ```jsonc
 {
   "mcpServers": {
     "Cloudinary": {
       "command": "npx",
-      "args": ["@cloudinary/mcp", "start", "--limit", "core/x_destructive"],
+      "args": ["@cloudinary/mcp", "start", "--select", "core,fl_dynamic/f_csv"],
       // ... other server arguments
     }
   }
 }
 ```
+
+`--select default` serves the same tools as the bare `/mcp` URL.
 
 `--limit` (or `CLOUDINARY_MCP_LIMIT`) also works on `serve`, where it caps what any URL can select: a server started with `--limit all/x_destructive` never serves a destructive tool.
 
@@ -413,7 +423,7 @@ See the [Tool Selection Guide](TOOL_SELECTION.md) for the full syntax, sub-modul
 
 ## Custom Tools
 
-This MCP server includes three custom tools:
+This MCP server includes four custom tools:
 
 ### `get-tx-reference`
 
@@ -459,56 +469,42 @@ Signs Upload API parameters with your API key and secret, so a file on the user'
 
 Requires an API key and secret; it is not available with OAuth authentication.
 
+### `configure-mcp`
+
+Shows which tools the connection serves: the server URL, the listed tools and the tools found through search. Clients that render MCP Apps show the `mcp-config` app with it, where the user picks tools and copies a new URL or client configuration. The tools cannot be changed from the chat; the user replaces the URL or configuration in the client and reconnects.
+
+Listed in `all`, found through search in `default`; not in `core`, `claude` or `chatgpt`. Sub-module `settings:mcp`.
+
 <!-- No Progressive Discovery [dynamic-mode] -->
-## Progressive Discovery
+## Dynamic Mode
 
-MCP servers with many tools can bloat LLM context windows, leading to increased token usage and tool confusion. Dynamic mode solves this by exposing only a small set of meta-tools that let agents progressively discover and invoke tools on demand.
+A server with many tools fills the model's context with schemas it may never use. In dynamic mode the server lists a few fixed tools that search, describe and execute the selected ones, so the model pays for a tool's schema only when it needs that tool.
 
-To enable dynamic mode, pass the `--mode dynamic` flag when starting your server:
+Turn it on with the `fl_dynamic` flag of a [selection](#tool-selection). An optional level chooses the layout:
 
-```jsonc
-{
-  "mcpServers": {
-    "Cloudinary": {
-      "command": "npx",
-      "args": ["@cloudinary/mcp", "start", "--mode", "dynamic"],
-      // ... other server arguments
-    }
-  }
-}
-```
-
-In dynamic mode, the server registers only the following meta-tools instead of every individual tool:
-
-- **`search_tools`**: Lists the available tools, optionally filtered by search terms.
-- **`describe_tool`**: Returns the full description and input schema for one or more tools by name.
-- **`execute`**: Executes a tool by name with its arguments.
-
-This approach significantly reduces the number of tokens sent to the LLM on each request, which is especially useful for servers with a large number of tools.
-
-You can combine dynamic mode with scope and tool filters:
-
-```jsonc
-{
-  "mcpServers": {
-    "Cloudinary": {
-      "command": "npx",
-      "args": ["@cloudinary/mcp", "start", "--mode", "dynamic", "--scope", "admin"],
-      // ... other server arguments
-    }
-  }
-}
-```
-
-On the HTTP server, a connection can also ask for dynamic mode itself, and choose the layout of the meta-tools:
-
-| URL | Meta-tools |
-|-----|------------|
+| URL | Tools listed |
+|-----|--------------|
 | `/mcp/all/fl_dynamic:1` | `cloudinary` (one tool with a `search`, `describe` or `execute` action) |
 | `/mcp/all/fl_dynamic` | `search_tools`, `describe_tool`, `execute_read`, `execute_write`, `execute_destructive` |
 | `/mcp/all/fl_dynamic:3` | `search_tools`, `describe_tool`, `execute` |
 
-`/mcp/core/video,fl_dynamic` lists the `core` tools directly and serves the `video` tools through the meta-tools. The default, `/mcp`, does the same with every tool outside `core`. See the [Tool Selection Guide](TOOL_SELECTION.md#dynamic-mode).
+Inside a component the flag applies to that component only: `/mcp/core/video,fl_dynamic` lists the `core` tools directly and serves the `video` tools through the dynamic tools. The default, `/mcp`, does the same with every tool outside `core`.
+
+On stdio, pass the same selection to `--select`:
+
+```jsonc
+{
+  "mcpServers": {
+    "Cloudinary": {
+      "command": "npx",
+      "args": ["@cloudinary/mcp", "start", "--select", "all,fl_dynamic"],
+      // ... other server arguments
+    }
+  }
+}
+```
+
+See the [Tool Selection Guide](TOOL_SELECTION.md#dynamic-mode).
 
 # Development
 
@@ -555,6 +551,8 @@ mcp/
 │   │   ├── server-info.ts        # Server title, icons & instructions (manual)
 │   │   ├── server.extensions.ts  # Custom tools & app wiring (manual)
 │   │   ├── signUpload.ts         # Upload signing for sign-upload (manual)
+│   │   ├── skills.ts             # Serves the Cloudinary skills (manual)
+│   │   ├── skills.json           # Skills bundled by the build (manual)
 │   │   ├── selection/            # Tool groups, selection & dynamic mode (manual)
 │   │   ├── tools/                # Generated tool wrappers
 │   │   └── apps/                 # MCP UI Apps (manual)
@@ -562,11 +560,13 @@ mcp/
 │   │       ├── cli-flag.ts           # stricli flag definition
 │   │       ├── extensions.ts         # Resource-template registration
 │   │       ├── uri.ts                # App URI helpers / tool-name injection
+│   │       ├── router.ts             # Shows a tool's app when it runs through a dynamic executor
 │   │       ├── tool-hooks.ts         # Per-tool app hooks
 │   │       ├── app-shared.ts         # Shared app utilities
 │   │       ├── asset-gallery-app.ts  # List results gallery UI
 │   │       ├── asset-details-app.ts  # Single-asset detail UI
-│   │       └── asset-upload-app.ts   # Upload UI
+│   │       ├── asset-upload-app.ts   # Upload UI
+│   │       └── mcp-config-app.ts     # Tool picker for configure-mcp
 │   ├── funcs/              # API function implementations
 │   └── models/             # Type definitions
 ├── test/                   # Tests (bun test)

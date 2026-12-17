@@ -30,13 +30,15 @@ Tests run from source and need no build and no credentials. `bin/` and `esm/` ar
 | `src/funcs/`, `src/models/`, `src/lib/`, `src/types/` | Generated |
 | `src/mcp-server/tools/` | Generated, one file per API operation |
 | `src/mcp-server/server.ts`, `tools.ts`, `flags.ts`, `cli/` | Generated, with the hand edits listed below |
-| `src/tool-names.ts`, `manifest.json` | Written by the build |
+| `src/tool-names.ts`, `manifest.json`, `src/mcp-server/skills-data.ts` | Written by the build; `skills-data.ts` is not committed |
 | `src/hooks/` | Hand-written |
 | `src/mcp-server/server.extensions.ts` | Hand-written: custom tools |
 | `src/mcp-server/server-info.ts` | Hand-written: title, icons, instructions |
 | `src/mcp-server/signUpload.ts` | Hand-written: upload signing |
+| `src/mcp-server/skills.ts`, `skills.json` | Hand-written: the skills served through the skills extension, and their names; the build downloads them from `cloudinary-devs/skills` |
 | `src/mcp-server/apps/` | Hand-written: MCP Apps |
 | `src/mcp-server/selection/` | Hand-written: groups, selection, policy, dynamic mode, CSV |
+| `src/home/` | Hand-written: the page at `/`; the build inlines it into `esm/home.html` |
 | `test/`, `scripts/` | Hand-written |
 
 To change what a generated tool looks like (name, description, parameters, annotations, scopes), change the OpenAPI spec or an overlay listed in `.speakeasy/workflow.yaml`. Do not edit `src/mcp-server/tools/*.ts`.
@@ -47,18 +49,18 @@ To change what a generated tool looks like (name, description, parameters, annot
 
 | File | Edit |
 |---|---|
-| `src/mcp-server/server.ts` | `createMCPServer` accepts `instructions` and `wrapTool`; wraps each tool with `wrapTool` before registering it; returns `toolMap` and `getClient`; the SDK's debug logger comes from `debugLogger` |
+| `src/mcp-server/server.ts` | `createMCPServer` accepts `instructions` and `wrapTool`; wraps each tool with `wrapTool` before registering it; returns `toolMap` and `getClient`; the SDK's debug logger comes from `debugLogger`; passes `server` to `registerMCPExtensions` |
 | `src/mcp-server/tools.ts` | `buildSDK` takes the SDK's debug logger from `debugLogger` |
 | `src/mcp-server/flags.ts` | `limit` and `features` in `MCPServerFlags` |
-| `src/mcp-server/cli/serve/command.ts`, `cli/start/command.ts` | `--limit` and `--features` flags; `--mode` from `modeFlag` |
-| `src/mcp-server/cli/serve/impl.ts` | Builds the policy once; routes `/mcp` and `/mcp/*selection`; calls `rejectInvalidSelection`, then `createServerForRequest`; with `--disable-static-auth`, calls `dropStaticCredentials` before anything else |
-| `src/mcp-server/cli/start/impl.ts` | stdio and SSE servers are created with `createServerForRequest(undefined, ...)` and the policy |
+| `src/mcp-server/cli/serve/command.ts`, `cli/start/command.ts` | `--limit` and `--features` flags; `--mode` from `modeFlag`; `--select` on `start` only |
+| `src/mcp-server/cli/serve/impl.ts` | Builds the policy once; routes `/mcp` and `/mcp/*selection`; calls `rejectInvalidSelection`, then `createServerForRequest`; with `--disable-static-auth`, calls `dropStaticCredentials` before anything else; `/` serves `homeExpress` |
+| `src/mcp-server/cli/start/impl.ts` | stdio servers are created with `createServerForRequest(undefined, ...)`, SSE servers with `createServerForRequest(toWebRequest(req), ...)` on `/sse` and `/sse/*selection` after `rejectInvalidSelection`; both with the policy; `select` in `StartCommandFlags` |
 
 Everything else about selection lives in `src/mcp-server/selection/`. New behaviour goes there, not into generated files.
 
 The generator compiles its own output before it merges these edits back, with the hand-written files in place. So hand-written code must compile against the generated files as they are without the edits. `src/mcp-server/selection/generated.ts` is the one file that reads the hand-edited members (`toolMap`, `getClient`, `wrapTool`, `instructions`, `mcpApps`, `limit`, `features`), through its own types; use it instead of `createMCPServer` and `MCPServerFlags`. Reading such a member directly anywhere else makes the next `speakeasy run` fail at "Compile Pristine". If a merge drops the edits of `server.ts`, `createServer` fails at start-up.
 
-`README.md`: the generator rewrites every section between `<!-- Start ... [id] -->` and `<!-- End ... [id] -->` on each run. The Progressive Discovery section is ours, so it carries `<!-- No Progressive Discovery [dynamic-mode] -->` instead, which tells the generator to leave it out. Do not remove that comment.
+`README.md`: the generator rewrites every section between `<!-- Start ... [id] -->` and `<!-- End ... [id] -->` on each run. The Dynamic Mode section is ours, so it carries `<!-- No Progressive Discovery [dynamic-mode] -->` instead, which tells the generator to leave it out. Do not remove that comment.
 
 ## Tool selection
 
@@ -166,6 +168,7 @@ Each rule below was a deliberate choice. Read the reason before changing one. `T
 | No two tools, and no two groups, differ only by case or `_`/`-` | `names ... are read as the same name` |
 | No group is named `readonly` or starts with a syntax key (`m_`, `t_`, `op_`, `x_`, `fl_`, `f_`) | `Reserved group names` |
 | No alias is also a tool name | `Alias ... is also a tool name` |
+| Every public tool is a real tool | `Unknown tool` |
 
 So a regeneration that adds a tool fails the tests until the tool is grouped. That is intended.
 
@@ -182,7 +185,7 @@ So a regeneration that adds a tool fails the tests until the tool is grouped. Th
 ### Add a custom tool
 
 1. Register it in `server.extensions.ts` with `scopes` and all four annotation hints.
-2. Add it to a sub-module in `groups.ts`, and to `core` if appropriate.
+2. Add it to a sub-module in `groups.ts`, and to `core` if appropriate. Add it to `PUBLIC_TOOLS` only if it makes no Cloudinary API call and needs no credentials.
 3. Name it `list-*` or `search-*` only if it returns a list that makes sense as CSV.
 4. Document the tool in `README.md` under Custom Tools.
 
@@ -219,6 +222,12 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/selection/dynamic.test.ts` | The dynamic tools at each level, tier executors, inline schemas |
 | `test/selection/format.test.ts` | CSV conversion and the `auto` rule |
 | `test/selection/signUpload.test.ts` | Signature test vectors, serialization, credential resolution |
+| `test/selection/builder-grid.test.ts` | The builder after one click from each preset: verified, stable, short, nothing to drop; known cases |
+| `test/apps/router.test.ts` | Apps in dynamic mode: the router on each executor at every level, the call map, apps off |
+| `test/selection/configure.test.ts` | `configure-mcp`: its presets, the configuration of each request, the app resource |
+| `test/selection/describe.test.ts` | `describe-mcp-tool`: the definition it returns, app-only visibility, run by the executors, absent from search and the catalog |
+| `test/skills/skills.test.ts` | The skills extension: list, get, file and directory reads |
+| `scripts/skills.test.mjs` | Quoting of non-string skill metadata |
 | `scripts/tools-changelog.test.mjs` | The release-notes script |
 
 CI (`.github/workflows/test.yaml`) runs the type check and the tests on every pull request and on `main`.
@@ -251,4 +260,4 @@ Generation, publishing and the changelog are automated by the workflows in `.git
 |---|---|
 | `code` mode | The flag is parsed; no server offers it, so a request gets `mode_not_available` |
 | `insiders` flag | Parsed and passed through; nothing reads it |
-| `public` flag | Resolved into `ResolvedSelection.public` for code that embeds the server; the CLI servers ignore it |
+| `public` flag | Resolved into `ResolvedSelection.public` for code that embeds the server; the CLI servers ignore it. `isPublicCall(name, args)` tells that code whether a tool call needs no credentials |
