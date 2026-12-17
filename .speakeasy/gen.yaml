@@ -37,7 +37,9 @@ generation:
 mcp-typescript:
   version: 0.1.1
   additionalDependencies:
-    dependencies: {}
+    dependencies:
+      '@modelcontextprotocol/server': 2.5.0
+      '@modelcontextprotocol/server-legacy': 2.5.0
     devDependencies: {}
     peerDependencies: {}
   additionalPackageJSON: {}

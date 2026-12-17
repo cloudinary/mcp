@@ -168,6 +168,10 @@ export function registerMCPExtensions(
     },
   });
 
+  // The tool's app, spread in so it compiles against the generated tool type.
+  const configureApp = {
+    _meta: { ui: { resourceUri: appUri("mcp-config", CONFIGURE_TOOL) } },
+  };
   // Shows the connection's tools; the selection server gives it the request's configuration.
   register.tool({
     name: CONFIGURE_TOOL,
@@ -180,9 +184,7 @@ export function registerMCPExtensions(
       openWorldHint: false,
       readOnlyHint: true,
     },
-    _meta: {
-      ui: { resourceUri: appUri("mcp-config", CONFIGURE_TOOL) },
-    },
+    ...configureApp,
     tool: async () => ({
       content: [{ type: "text", text: "This server does not report its tool selection." }],
     }),
