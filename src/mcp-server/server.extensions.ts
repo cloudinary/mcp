@@ -2,6 +2,7 @@
  * Custom MCP server extensions
  */
 
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { Register } from "./extensions.js";
 import { formatResult } from "./tools.js";
@@ -11,6 +12,9 @@ import { UploadRequest$zodSchema } from "../models/uploadrequest.js";
 import { resolveCredentials, signUpload } from "./signUpload.js";
 import type { McpApp } from "./apps/config.js";
 import { registerAppResources } from "./apps/extensions.js";
+import { appUri } from "./apps/uri.js";
+import { CONFIGURE_TOOL } from "./selection/configure.js";
+import { attachSkills, loadBundledSkills } from "./skills.js";
 
 // Removes a field's default, so a parameter the caller left out is not signed.
 function withoutDefault(field: z.core.$ZodType): z.core.$ZodType {
@@ -34,8 +38,14 @@ const TX_RULES_URL = "https://cloudinary.com/documentation/cloudinary_transforma
 export function registerMCPExtensions(
   register: Register,
   mcpApps: McpApp[] = [],
+  server?: McpServer,
 ): void {
-  registerAppResources(register, new Set(mcpApps));
+  registerAppResources(register, new Set(mcpApps), server);
+
+  // Serve the Cloudinary skills
+  if (server) {
+    attachSkills(server, loadBundledSkills);
+  }
 
   // Get transformation reference tool
   register.tool({
@@ -156,5 +166,25 @@ export function registerMCPExtensions(
       const signed = args.uploads.map((params) => signUpload(params, creds));
       return { content: [{ type: "text", text: JSON.stringify(signed, null, 2) }] };
     },
+  });
+
+  // Shows the connection's tools; the selection server gives it the request's configuration.
+  register.tool({
+    name: CONFIGURE_TOOL,
+    description: "Show which Cloudinary tools this MCP connection serves, and open an app where the user picks tools and copies a new server URL or client configuration.\n\nUse when the user asks which tools are available, wants more or fewer tools, or asks how to change this server's configuration.\n\nReturns the server URL, the tools in the tool list, and the tools found through search. The tools cannot be changed from the chat: the user replaces the URL or configuration in the client and reconnects.",
+    scopes: ["librarian", "builder"],
+    annotations: {
+      title: "Configure MCP",
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+      readOnlyHint: true,
+    },
+    _meta: {
+      ui: { resourceUri: appUri("mcp-config", CONFIGURE_TOOL) },
+    },
+    tool: async () => ({
+      content: [{ type: "text", text: "This server does not report its tool selection." }],
+    }),
   });
 }

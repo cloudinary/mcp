@@ -12,6 +12,7 @@ bun.lock
 /.tsbuildinfo
 /bin
 /esm
+/src/mcp-server/skills-data.ts
 /node_modules
 .DS_Store
 *.mp4
