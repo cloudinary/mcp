@@ -16,6 +16,8 @@ import { MCPServerFlags } from "../../flags.js";
 import {
   createServerForRequest,
   policyFromFlags,
+  rejectInvalidSelection,
+  toWebRequest,
 } from "../../selection/server.js";
 import { createMCPServer } from "../../server.js";
 import { buildAnnotationFilter } from "../../tools.js";
@@ -24,6 +26,7 @@ import { landingPageExpress } from "../../../landing-page.js";
 
 interface StartCommandFlags extends MCPServerFlags {
   readonly transport: "stdio" | "sse";
+  readonly select?: string | undefined;
   readonly port: number;
   readonly "log-level": ConsoleLoggerLevel;
   readonly env?: [string, string][];
@@ -100,7 +103,8 @@ async function startSSE(cliFlags: StartCommandFlags) {
   const controller = new AbortController();
   const policy = policyFromFlags(cliFlags);
 
-  app.get("/sse", async (req, res) => {
+  app.get(["/sse", "/sse/*selection"], async (req, res) => {
+    if (rejectInvalidSelection(req, res, policy)) return;
     const sessionId = crypto.randomUUID();
 
     logger.info("SSE connection initiated", {
@@ -130,7 +134,7 @@ async function startSSE(cliFlags: StartCommandFlags) {
     };
 
     // Create a new MCP server for this connection with its auth
-    const { server: mcpServer } = createServerForRequest(undefined, {
+    const { server: mcpServer } = createServerForRequest(toWebRequest(req), {
       logger,
       allowedTools: flags.tool,
       dynamic: flags.mode === "dynamic",

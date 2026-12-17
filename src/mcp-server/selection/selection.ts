@@ -8,7 +8,7 @@
  * works this way".
  */
 
-import type { ToolCatalog } from "./catalog.js";
+import type { Catalog } from "./catalog-core.js";
 import { SelectionError } from "./errors.js";
 import { DEFAULT_PRESET } from "./groups.js";
 import {
@@ -82,7 +82,7 @@ type Parsed = {
   settings: Settings;
 };
 
-const MCP_PATH = "/mcp";
+const SELECTION_PATHS = ["/mcp", "/sse"];
 const HEADER_PREFIX = "cloudinary-";
 const HEADER_NAMES: Record<string, string> = { mode: "mcp-mode" };
 
@@ -100,7 +100,7 @@ const FLAGS = [...MODE_FLAGS, PUBLIC_FLAG, ...FEATURE_FLAGS];
 
 export const DYNAMIC_LEVELS: DynamicLevel[] = [1, 2, 3];
 export const DEFAULT_DYNAMIC_LEVEL: DynamicLevel = 2;
-const FORMATS: Format[] = ["json", "csv", "auto"];
+export const FORMATS: Format[] = ["json", "csv", "auto"];
 const DEFAULT_FORMAT: Format = "json";
 
 const ACTION_KINDS: Record<string, Action["kind"]> = {
@@ -147,14 +147,14 @@ export class Selection {
   // Returns the selected tool names in catalog order, whatever the flags say.
   // Used for limits and excludes, where only the set of tools matters and the
   // listed/dynamic split of a preset is ignored.
-  toolNames(catalog: ToolCatalog, base: string[]): string[] {
+  toolNames(catalog: Catalog, base: string[]): string[] {
     const { selected } = this.select(catalog, listed(base));
     return catalog.toolNames.filter((name) => selected.has(name));
   }
 
   // Returns what is served; base is the tool list used when nothing selects tools,
   // the default preset unless given.
-  resolve(catalog: ToolCatalog, base?: string[]): ResolvedSelection {
+  resolve(catalog: Catalog, base?: string[]): ResolvedSelection {
     const flags = new Set(this.settings.flags);
     const flagMode = requestedMode(flags);
     const { selected, named } = this.select(
@@ -196,7 +196,7 @@ export class Selection {
   // Selects from the URL, then narrows by the headers.
   // Headers only narrow so that a URL handed to a user is an outer bound a
   // client setting cannot widen.
-  private select(catalog: ToolCatalog, base: Resolved): Resolved {
+  private select(catalog: Catalog, base: Resolved): Resolved {
     const fromUrl = resolveComponents(this.url, catalog, base);
     if (this.header.length === 0) return fromUrl;
 
@@ -231,11 +231,11 @@ export function featureFlag(name: string): string {
   return flag;
 }
 
-// Returns the decoded part of the path after /mcp, in lower case.
+// Returns the decoded part of the path after /mcp, or after /sse, in lower case.
 function selectionPath(pathname: string): string {
   const path = pathname.toLowerCase();
-  const at = path.indexOf(MCP_PATH);
-  const rest = at < 0 ? "" : path.slice(at + MCP_PATH.length);
+  const prefix = SELECTION_PATHS.find((p) => path.includes(p));
+  const rest = prefix ? path.slice(path.indexOf(prefix) + prefix.length) : "";
   try {
     return decodeURIComponent(rest).replace(/^\/+|\/+$/g, "");
   } catch {
@@ -448,7 +448,7 @@ function listed(names: string[]): Resolved {
 }
 
 // Returns the tool names of a preset, listed or dynamic.
-export function presetTools(catalog: ToolCatalog, preset: string): string[] {
+export function presetTools(catalog: Catalog, preset: string): string[] {
   return [...resolvePreset(preset, catalog, []).selected];
 }
 
@@ -458,7 +458,7 @@ export function presetTools(catalog: ToolCatalog, preset: string): string[] {
 // default instead of replacing it.
 function resolveComponents(
   components: Component[],
-  catalog: ToolCatalog,
+  catalog: Catalog,
   base: Resolved,
   trail: string[] = [],
 ): Resolved {
@@ -493,7 +493,7 @@ function resolveComponents(
 // Returns the tools an action selects, and which of them are listed.
 function expand(
   action: Action,
-  catalog: ToolCatalog,
+  catalog: Catalog,
   trail: string[],
 ): Resolved {
   const { kind, value } = action;
@@ -546,7 +546,7 @@ function expand(
 // selection the preset is combined with. A level in a definition is ignored.
 function resolvePreset(
   preset: string,
-  catalog: ToolCatalog,
+  catalog: Catalog,
   trail: string[],
 ): Resolved {
   const definition = catalog.presetDefinition(preset);
@@ -567,7 +567,7 @@ function resolvePreset(
 }
 
 // Returns the tools of "module" or "module:sub-module".
-function expandModule(value: string, catalog: ToolCatalog): string[] {
+function expandModule(value: string, catalog: Catalog): string[] {
   const [moduleName = "", subModule] = value.split(":");
   const module = catalog.findModule(moduleName);
   if (!module) {
@@ -600,7 +600,7 @@ function expandModule(value: string, catalog: ToolCatalog): string[] {
 function applyExclude(
   names: string[],
   exclude: string,
-  catalog: ToolCatalog,
+  catalog: Catalog,
   trail: string[],
 ): string[] {
   const tier = normalize(exclude);
@@ -620,7 +620,7 @@ function applyExclude(
 // short names repeat across modules.
 function excludedTools(
   exclude: string,
-  catalog: ToolCatalog,
+  catalog: Catalog,
   trail: string[],
 ): string[] {
   const [key, value] = readToken(exclude);

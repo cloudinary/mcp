@@ -52,7 +52,7 @@ describe("modules", () => {
       generation: 10,
       analysis: 18,
       video: 29,
-      settings: 15,
+      settings: 16,
     });
   });
 });
@@ -79,8 +79,8 @@ describe("presets", () => {
     const served = split("t_default");
     expect(served.mode).toBe("dynamic");
     expect(served.named).toEqual(core);
-    expect(served.dynamic).toEqual(without(tools("t_all"), core));
-    expect(served.dynamic.length).toBe(86);
+    expect(served.dynamic).toEqual(without(tools("t_all"), served.named));
+    expect(served.dynamic.length).toBe(87);
     expect(split("")).toEqual(served);
   });
 

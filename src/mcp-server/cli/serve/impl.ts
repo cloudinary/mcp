@@ -22,7 +22,7 @@ import {
 import { buildAnnotationFilter } from "../../tools.js";
 import { buildSDK } from "../../tools.js";
 
-import { landingPageExpressHTTP } from "../../../landing-page.js";
+import { homeExpress } from "../../../home/index.js";
 
 interface ServeCommandFlags extends MCPServerFlags {
   readonly port: number;
@@ -122,7 +122,7 @@ async function startStreamableHTTP(cliFlags: ServeCommandFlags) {
     return nodeHandler(req, res, req.body);
   });
 
-  app.get("/", landingPageExpressHTTP);
+  app.get("/", homeExpress);
 
   const httpServer = app.listen(cliFlags.port, "0.0.0.0", () => {
     const ha = httpServer.address();

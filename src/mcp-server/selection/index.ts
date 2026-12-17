@@ -12,6 +12,7 @@ export {
 export {
   type DynamicOptions,
   executeTier,
+  isPublicDynamicCall,
   registerDynamicMode,
 } from "./dynamic.js";
 export { SelectionError, type SelectionErrorCode } from "./errors.js";
@@ -22,6 +23,7 @@ export {
   DEFAULT_PRESET,
   MODULES,
   PRESETS,
+  PUBLIC_TOOLS,
 } from "./groups.js";
 export { Policy, type PolicyOptions } from "./policy.js";
 export {
@@ -39,8 +41,10 @@ export {
   AVAILABLE_MODES,
   createPolicy,
   createServerForRequest,
+  isPublicCall,
   type OperatorOptions,
   policyFromFlags,
   rejectInvalidSelection,
   resolveSelection,
+  toWebRequest,
 } from "./server.js";

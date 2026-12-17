@@ -167,8 +167,12 @@ export const MODULES: Record<string, Record<string, string[]>> = {
       "update-trigger",
     ],
     usage: ["get-usage-details"],
+    mcp: ["configure-mcp"],
   },
 };
+
+// Tools that make no Cloudinary API call and need no credentials.
+export const PUBLIC_TOOLS: string[] = ["get-tx-reference"];
 
 // Preset -> tool names, or a selection in the path syntax. The "all" preset is implicit.
 export const PRESETS: Record<string, string[] | string> = {

@@ -32,7 +32,7 @@ const analysis = sorted(Object.values(MODULES["analysis"] ?? {}).flat());
 
 describe("catalog", () => {
   test("every registered tool is grouped", () => {
-    expect(catalog.toolNames.length).toBe(127);
+    expect(catalog.toolNames.length).toBe(128);
     for (const name of catalog.toolNames) {
       expect(catalog.get(name)?.subModules.length).toBeGreaterThan(0);
     }
@@ -65,7 +65,7 @@ describe("deck URLs", () => {
     expect(r).toEqual(resolve("/mcp/t_default"));
     expect(r.mode).toBe("dynamic");
     expect(sorted(r.named)).toEqual(core);
-    expect(r.dynamic.length).toBe(86);
+    expect(r.dynamic.length).toBe(87);
   });
 
   test("two modules are a union", () => {
@@ -107,7 +107,7 @@ describe("deck URLs", () => {
   test("all tools in dynamic mode", () => {
     const r = resolve("/mcp/t_all/fl_dynamic");
     expect(r.mode).toBe("dynamic");
-    expect(r.tools.length).toBe(127);
+    expect(r.tools.length).toBe(128);
   });
 
   test("a module in dynamic mode", () => {
@@ -196,15 +196,20 @@ describe("aliases", () => {
       })
     ).toThrow("also a tool name");
   });
+
+  test("a public tool that is not a tool is refused", () => {
+    expect(() => new ToolCatalog(defs, MODULES, PRESETS, {}, ["nope"]))
+      .toThrow('Unknown tool "nope" in public tools');
+  });
 });
 
 describe("per-component dynamic", () => {
   test("core named, the rest dynamic", () => {
     const r = resolve("/mcp/t_core/t_all,fl_dynamic");
     expect(r.mode).toBe("dynamic");
-    expect(r.tools.length).toBe(127);
+    expect(r.tools.length).toBe(128);
     expect(sorted(r.named)).toEqual(core);
-    expect(r.dynamic.length).toBe(86);
+    expect(r.dynamic.length).toBe(87);
     expect(r.dynamic.some((n) => core.includes(n))).toBe(false);
   });
 
@@ -218,7 +223,7 @@ describe("per-component dynamic", () => {
   test("a standalone flag makes everything dynamic", () => {
     const r = resolve("/mcp/t_core/t_all/fl_dynamic");
     expect(r.named).toEqual([]);
-    expect(r.dynamic.length).toBe(127);
+    expect(r.dynamic.length).toBe(128);
   });
 
   test("a single dynamic component is fully dynamic", () => {

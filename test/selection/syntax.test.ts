@@ -65,7 +65,8 @@ describe("plain words", () => {
     );
     expect(() => new ToolCatalog(defs, modules, { a_b: [], "A-B": [] }))
       .toThrow("read as the same name");
-    expect(() => new ToolCatalog(defs, modules, { M: [] })).not.toThrow();
+    expect(() => new ToolCatalog(defs, modules, { M: [] }, {}, [])).not
+      .toThrow();
   });
 });
 
