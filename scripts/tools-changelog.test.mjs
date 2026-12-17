@@ -75,7 +75,7 @@ test("render lists sections and wraps them in markers", () => {
   const notes = render({ version: "1.2.0", tools: diffTools(oldTools, newTools), deps: [], schema: {} });
   assert.ok(notes.startsWith(`${START}\n## What's new in 1.2.0`));
   assert.ok(notes.endsWith(END));
-  assert.match(notes, /### New tools\n\* `new-tool`: new-tool tool\n/);
+  assert.match(notes, /### New tools\n\* `new-tool`\n/);
   assert.match(notes, /### Removed tools\n\* `old-tool`\n/);
   assert.match(notes, /### Changed tools\n\* `create-trigger`\n {2}\* /);
   assert.doesNotMatch(notes, /API schema/);
@@ -137,4 +137,26 @@ test("strip removes the notes block", () => {
   assert.equal(stripNotes(`Intro\n\n${START}\nnotes\n${END}\n\nTest plan`), "Intro\n\nTest plan");
   assert.equal(stripNotes(`Intro\n\n${START}\nnotes\n${END}\n`), "Intro");
   assert.equal(stripNotes("Intro"), "Intro");
+});
+
+test("app-only tools get a hint", () => {
+  const schema = (description) => ({ type: "object", properties: { name: { type: "string", description }, id: { type: "string" } } });
+  const appOnly = { ui: { visibility: ["app"] } };
+  const before = [
+    { name: "old-app", description: "Old.", inputSchema: schema("a"), _meta: appOnly },
+    { name: "kept-app", description: "Kept.", inputSchema: schema("a"), _meta: appOnly },
+    { name: "kept-model", description: "Kept.", inputSchema: schema("a"), _meta: { ui: { visibility: ["model", "app"] } } },
+  ];
+  const after = [
+    { name: "new-app", description: "New.", inputSchema: schema("a"), _meta: appOnly },
+    { name: "new-ui", description: "New.", inputSchema: schema("a"), _meta: { ui: { resourceUri: "ui://x/y.html" } } },
+    { name: "kept-app", description: "Kept.", inputSchema: schema("b"), _meta: appOnly },
+    { name: "kept-model", description: "Kept.", inputSchema: schema("b"), _meta: { ui: { visibility: ["model", "app"] } } },
+  ];
+  const notes = render({ version: "1.0.0", tools: diffTools(before, after), deps: [], schema: {} });
+  assert.ok(notes.includes("* `new-app (mcp apps tool)`\n"));
+  assert.ok(notes.includes("* `new-ui`\n"));
+  assert.ok(notes.includes("* `old-app (mcp apps tool)`\n"));
+  assert.ok(notes.includes("* `kept-app (mcp apps tool)`\n"));
+  assert.ok(notes.includes("* `kept-model`\n"));
 });

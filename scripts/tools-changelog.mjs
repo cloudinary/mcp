@@ -19,10 +19,11 @@ export const END = "<!-- tools-changelog:end -->";
 
 const TIMEOUT_MS = 120_000;
 
-// Starts an MCP server over stdio and returns its tools/list result.
+// Starts an MCP server over stdio with every tool selected and returns its tools/list result.
 export function listTools(command, args, { cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+    const env = { ...process.env, CLOUDINARY_MCP_SELECT: "t_all" };
+    const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     let buffer = "";
     let stderr = "";
     const timer = setTimeout(() => finish(new Error(`timed out waiting for tools/list from ${command} ${args.join(" ")}`)), TIMEOUT_MS);
@@ -143,8 +144,10 @@ function parentPath(path) {
   return cut > 0 ? path.slice(0, cut) : "";
 }
 
-function firstLine(text) {
-  return (text ?? "").split("\n").find((line) => line.trim())?.trim() ?? "";
+// Returns true for a tool that only an MCP App can call.
+export function isAppOnly(tool) {
+  const visibility = tool?._meta?.ui?.visibility;
+  return Array.isArray(visibility) && visibility.includes("app") && !visibility.includes("model");
 }
 
 // Returns added, removed and changed tools between two tools/list results.
@@ -159,7 +162,7 @@ export function diffTools(oldTools, newTools) {
     if (!prev) continue;
     const changes = diffParams(prev.inputSchema, tool.inputSchema);
     if ((prev.description ?? "") !== (tool.description ?? "")) changes.unshift("Description updated");
-    if (changes.length) changed.push({ name: tool.name, changes });
+    if (changes.length) changed.push({ name: tool.name, changes, appOnly: isAppOnly(tool) });
   }
   const byName = (a, b) => a.name.localeCompare(b.name);
   return { added: added.sort(byName), removed: removed.sort(byName), changed: changed.sort(byName) };
@@ -188,9 +191,10 @@ export function render({ version, tools, deps, schema }) {
     if (!items.length) return;
     lines.push(`### ${title}`, ...items, "");
   };
-  section("New tools", tools.added.map((tool) => `* \`${tool.name}\`: ${firstLine(tool.description)}`));
-  section("Removed tools", tools.removed.map((tool) => `* \`${tool.name}\``));
-  section("Changed tools", tools.changed.flatMap(({ name, changes }) => [`* \`${name}\``, ...changes.map((c) => `  * ${c}`)]));
+  const label = (name, appOnly) => `* \`${name}${appOnly ? " (mcp apps tool)" : ""}\``;
+  section("New tools", tools.added.map((tool) => label(tool.name, isAppOnly(tool))));
+  section("Removed tools", tools.removed.map((tool) => label(tool.name, isAppOnly(tool))));
+  section("Changed tools", tools.changed.flatMap(({ name, changes, appOnly }) => [label(name, appOnly), ...changes.map((c) => `  * ${c}`)]));
   section("Dependencies", deps.map((d) => `* ${d}`));
   if (lines.length === 3) {
     if (schema.old && schema.new && schema.old !== schema.new) lines.push(`* Updated to API schema ${schema.old} → ${schema.new}.`, "");
