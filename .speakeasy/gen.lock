@@ -3,17 +3,17 @@ id: 33582415-d558-4c75-8cf8-5074cf01d6e6
 management:
   docChecksum: be71cb23d0a3a49bded242ce3d9ab353
   docVersion: 0.7.15
-  speakeasyVersion: 1.814.4
+  speakeasyVersion: 1.814.5
   generationVersion: 2.973.3
   releaseVersion: 0.1.1
-  configChecksum: db7ca7f6ed841bc8aa3ac6f7000e7368
+  configChecksum: 3192b201db57eb287bcd51fc6ade4e03
   repoURL: https://github.com/cloudinary/mcp.git
   installationURL: https://github.com/cloudinary/mcp
   published: true
 persistentEdits:
-  generation_id: 96e8f63b-dae3-4c28-aeb2-ecb5f5583bf4
-  pristine_commit_hash: 53dff80fd6109d215cf62bf4cdd5c504b02a1626
-  pristine_tree_hash: bea24af679a8292c4aeb8779358629d85db1ab40
+  generation_id: a5999f55-030c-4039-a7a4-0b6c99634129
+  pristine_commit_hash: 59a3e57fe7ade76e6cb9f11a2eca84ae214b8141
+  pristine_tree_hash: 67b9f35559b561b1207cd85e45027b252e5c5c67
 features:
   mcp-typescript:
     acceptHeaders: 0.1.0
@@ -57,12 +57,12 @@ trackedFiles:
     pristine_git_object: 4f9e60a9462fc4def738d60c3aaadf8232ef185f
   manifest.json:
     id: ca642a226869
-    last_write_checksum: sha1:07f867e69167eb75679a04f80aa39550adad3f47
-    pristine_git_object: c8774d6184fb8043404179dda125f8321646cd1b
+    last_write_checksum: sha1:032b3887b972e200fd9f380d2f713958003554e2
+    pristine_git_object: e99c2852223d70bf703b68e2adb462f41e3e39c4
   package.json:
     id: 7030d0b2f71b
-    last_write_checksum: sha1:28aeec30623c26314e92abf5a1eae1a46a451ff2
-    pristine_git_object: 7eb9dac94249923fffe8c0c922cc2bbfe3fe96dd
+    last_write_checksum: sha1:bfd14e1b820070a5e6ee5199c26dc5bb815d502e
+    pristine_git_object: 0605e87ff5efcda9ecbfc854fa85f2c280a1f8b0
   src/core.ts:
     id: f431fdbcd144
     last_write_checksum: sha1:e53000b32d47d4938772a2068576795d0285ce7a
@@ -877,7 +877,7 @@ trackedFiles:
     pristine_git_object: 351d8eafb1bf3f3be8055f5443fdc51f13531543
   src/mcp-server/build.mts:
     id: f7a2ed2de4d7
-    last_write_checksum: sha1:fc08ccde7b8703a94411bb37b97ba5dd51a686db
+    last_write_checksum: sha1:d1504591dff38a0bdca980137771e0cfb7151ff2
     pristine_git_object: 1cdf8979378936f964a3c0e6275b7e7a5689a14c
   src/mcp-server/cli.ts:
     id: 4ade0ef98b00
@@ -889,15 +889,15 @@ trackedFiles:
     pristine_git_object: e05767ddc9e5c96189acc8a45d9c6338b6dba214
   src/mcp-server/cli/serve/impl.ts:
     id: 03e83f226068
-    last_write_checksum: sha1:a7023b92f995ca1fb849216fc5a875c5091ccc90
+    last_write_checksum: sha1:d8807d5f4c431abc71491897027055e875076898
     pristine_git_object: eb6acee55d2671241ba71f1a42afeb20149f6ad6
   src/mcp-server/cli/start/command.ts:
     id: b3e53408ccb4
-    last_write_checksum: sha1:cf3eef775e0074971a7b686ccea38ed14c7a2af8
+    last_write_checksum: sha1:cf90938a6c87e459b840d67f55f9e3040474face
     pristine_git_object: 9072e834b1f9ae818a5de7c8e3472db9eacde94e
   src/mcp-server/cli/start/impl.ts:
     id: 37494f674015
-    last_write_checksum: sha1:e3275c2972efac42a19aaadf7e00fc8ba674e0df
+    last_write_checksum: sha1:0758706e8a0e40c4569cb13ba6171a008d173070
     pristine_git_object: 499a9cb9f28c8ef6ef73c7ff9d424e1daedbf8dd
   src/mcp-server/console-logger.ts:
     id: 57aff4ff2e15
@@ -929,7 +929,7 @@ trackedFiles:
     pristine_git_object: 712d4089898dc7444db0359410225f085a95850a
   src/mcp-server/server.ts:
     id: 2784dd48e82a
-    last_write_checksum: sha1:271f21d14bb0b7cd3b877c6aa0a9b25854d3d1ac
+    last_write_checksum: sha1:8474a13bad0629ccf2239353afb55ddf29dc287a
     pristine_git_object: e1bd466a78847911bf49e00b85f071affb6e07b1
   src/mcp-server/shared.ts:
     id: 074e80d4be1e
@@ -3625,8 +3625,8 @@ trackedFiles:
     pristine_git_object: 968099182f17a168df5dbe93d07a3c9629ed7fd4
   src/tool-names.ts:
     id: a9977280f9eb
-    last_write_checksum: sha1:89624a62f232a05c42298a335b851989bf49b157
-    pristine_git_object: ef416333232d5d715a8bcbcbcc338ac3cd9bbda4
+    last_write_checksum: sha1:cb5e61397feda769bc5a8d91724023e25d8e2963
+    pristine_git_object: 9e740c04582b048d9eb8f451342ece1e3513fd4f
   src/types/async.ts:
     id: fac8da972f86
     last_write_checksum: sha1:042571ad6be7fd5ce5a93b292b9c1aefc21ebff7
