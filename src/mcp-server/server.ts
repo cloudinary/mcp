@@ -348,7 +348,7 @@ export function createMCPServer(deps: {
     registerDynamicTools(deps.logger, server, getClient, toolMap, scopes);
   }
 
-  registerMCPExtensions(register satisfies Register, deps.mcpApps);
+  registerMCPExtensions(register satisfies Register, deps.mcpApps, server);
 
   return { server, tools, toolMap, getClient };
 }
