@@ -1,0 +1,296 @@
+/*
+ * Writes the shortest selection path for a builder state, and reads a path back into a state.
+ */
+
+import { resolve, type SelectionManifest } from "./browser.js";
+import type { DynamicLevel, Format } from "./selection.js";
+
+export type BuilderState = {
+  // Tools served as named tools, before the filters below.
+  listed: Set<string>;
+  // Tools served through the dynamic tools, before the filters below.
+  demand: Set<string>;
+  readonly: boolean;
+  noDestructive: boolean;
+  level: DynamicLevel;
+  format: Format;
+  inline: boolean;
+  outs: boolean;
+  // The tool list is served without sign-in.
+  public?: boolean;
+  // The preset the state was loaded from; its name is kept while it still serves the state.
+  preset?: string;
+};
+
+export type ComponentKind = "listed" | "demand" | "filter" | "option";
+
+export type Component = {
+  text: string;
+  kind: ComponentKind;
+  // The wanted tools this component brings in.
+  tools?: string[];
+  // One sentence on what the component does.
+  say: string;
+};
+
+export type BuiltPath = {
+  // "/mcp" followed by the components.
+  path: string;
+  comps: Component[];
+  // Tools served as named tools, after the filters.
+  wantL: Set<string>;
+  // Tools served through the dynamic tools, after the filters.
+  wantD: Set<string>;
+  // The path resolves to exactly the state.
+  verified: boolean;
+  // No tools are wanted; a path cannot serve an empty set.
+  empty?: boolean;
+  // The path is the default: "/mcp" with no selection.
+  isDefault?: boolean;
+};
+
+type PresetSet = { named: Set<string>; dynamic: Set<string> };
+
+type Context = {
+  manifest: SelectionManifest;
+  allNames: string[];
+  tierOf: Map<string, string>;
+  presetNames: string[];
+  presetSets: Record<string, PresetSet>;
+};
+
+// Presets a custom selection may start from; any other preset is used only when it is the whole selection.
+const BASE_PRESETS = ["default", "core", "all"];
+
+const contexts = new WeakMap<SelectionManifest, Context>();
+
+// What the builder needs from a manifest, once per manifest.
+function contextOf(manifest: SelectionManifest): Context {
+  let context = contexts.get(manifest);
+  if (!context) {
+    const presetNames = [...Object.keys(manifest.presets), "all"];
+    context = {
+      manifest,
+      allNames: manifest.tools.map((t) => t.name),
+      tierOf: new Map(manifest.tools.map((t) => [t.name, t.tier])),
+      presetNames,
+      presetSets: Object.fromEntries(presetNames.map((p) => {
+        const r = resolve(manifest, "/mcp/t_" + p);
+        return [p, { named: new Set(r.named), dynamic: new Set(r.dynamic) }];
+      })),
+    };
+    contexts.set(manifest, context);
+  }
+  return context;
+}
+
+const sameSet = (a: Set<string>, b: Set<string>) =>
+  a.size === b.size && [...a].every((x) => b.has(x));
+
+export const pathOf = (comps: Component[]) =>
+  "/mcp" + comps.map((c) => "/" + c.text).join("");
+
+// True when a filter of the state removes the tool.
+export function isBlocked(manifest: SelectionManifest, state: BuilderState, name: string): boolean {
+  const tier = contextOf(manifest).tierOf.get(name);
+  return (state.readonly && tier !== "read") || (state.noDestructive && tier === "destructive");
+}
+
+// Trailing components that apply to the whole selection.
+function globals(state: BuilderState): Component[] {
+  const g: Component[] = [];
+  if (state.readonly) g.push({ text: "readonly", kind: "filter", say: "Removes every tool that changes data." });
+  if (state.noDestructive && !state.readonly) g.push({ text: "-destructive", kind: "filter", say: "Removes tools that delete or overwrite, including upload, rename and update." });
+  // The flags of the whole selection share one component.
+  const flags = [
+    state.inline ? ["inline_schemas", "Search results carry the input schema of the best matches."] : null,
+    state.outs ? ["output_schemas", "Listed tools declare an output schema."] : null,
+    state.public ? ["public", "The tool list is served without sign-in; calling a tool still needs it."] : null,
+  ].filter((f): f is string[] => f !== null);
+  if (flags.length > 0) g.push({ text: "fl_" + flags.map((f) => f[0]).join("."), kind: "option", say: flags.map((f) => f[1]).join(" ") });
+  if (state.format !== "json") g.push({ text: "f_" + state.format, kind: "option", say: state.format === "csv" ? "List results are returned as CSV." : "List results are returned as CSV when that is smaller." });
+  return g;
+}
+
+// Covers a set of tools with modules, sub-modules and single tools.
+// have: tools that may be named again without changing the result.
+function cover(cx: Context, want: Set<string>, have: Set<string>, suffix: string, kind: ComponentKind, how: string): Component[] {
+  const out: Component[] = [];
+  const left = new Set(want);
+  const moduleWord = (m: string) => cx.presetNames.includes(m) ? "m_" + m : m;
+  for (const [m, subs] of Object.entries(cx.manifest.modules)) {
+    const all = Object.values(subs).flat();
+    const mine = all.filter((n) => left.has(n));
+    if (mine.length === 0) continue;
+    const missing = all.filter((n) => !have.has(n));
+    if (missing.length === 0) {
+      out.push({ text: moduleWord(m) + suffix, kind, tools: mine, say: `The ${m} module, ${how}.` });
+    } else if (missing.length <= 2 && mine.length > missing.length + 2) {
+      out.push({ text: moduleWord(m) + missing.map((n) => ",-op_" + n).join("") + suffix, kind, tools: mine, say: `The ${m} module without ${missing.join(" and ")}, ${how}.` });
+    } else {
+      for (const [s, names] of Object.entries(subs)) {
+        const smine = names.filter((n) => left.has(n));
+        if (smine.length === 0) continue;
+        if (names.every((n) => have.has(n)) && names.length > 1) {
+          out.push({ text: `${m}:${s}` + suffix, kind, tools: smine, say: `${m}: ${s}, ${how}.` });
+        } else {
+          for (const n of smine) out.push({ text: "op_" + n + suffix, kind, tools: [n], say: `The tool ${n}, ${how}.` });
+        }
+      }
+    }
+    mine.forEach((n) => left.delete(n));
+  }
+  return out;
+}
+
+// True when a path serves exactly the wanted tools, level and format.
+function serves(manifest: SelectionManifest, path: string, wantL: Set<string>, wantD: Set<string>, state: BuilderState): boolean {
+  let r;
+  try { r = resolve(manifest, path); } catch { return false; }
+  return sameSet(new Set(r.named), wantL) && sameSet(new Set(r.dynamic), wantD)
+    && (wantD.size === 0 || r.level === state.level) && r.format === state.format;
+}
+
+// Writes the shortest selection found for the state and checks it against the parser.
+export function buildPath(manifest: SelectionManifest, state: BuilderState): BuiltPath {
+  const cx = contextOf(manifest);
+  const { allNames, presetNames, presetSets } = cx;
+  const rawL = new Set(allNames.filter((n) => state.listed.has(n)));
+  const rawD = new Set(allNames.filter((n) => state.demand.has(n) && !state.listed.has(n)));
+  const wantL = new Set([...rawL].filter((n) => !isBlocked(manifest, state, n)));
+  const wantD = new Set([...rawD].filter((n) => !isBlocked(manifest, state, n)));
+  const g = globals(state);
+  const done = (comps: Component[], verified: boolean, isDefault?: boolean): BuiltPath =>
+    ({ path: pathOf(comps), comps, wantL, wantD, verified, ...(isDefault ? { isDefault } : {}) });
+  if (wantL.size + wantD.size === 0) return { ...done([], false), empty: true };
+
+  // One preset, or nothing at all.
+  const preferred = state.preset && presetNames.includes(state.preset) ? [state.preset] : [];
+  for (const p of ["", ...preferred, ...presetNames]) {
+    const set = p ? presetSets[p]! : undefined;
+    const comps: Component[] = [...(set ? [{ text: p, kind: (set.dynamic.size ? "demand" : "listed") as ComponentKind, tools: [...set.named, ...set.dynamic], say: `The ${p} preset.` }] : []), ...g];
+    if (serves(manifest, pathOf(comps), wantL, wantD, state)) return done(comps, true, p === "");
+  }
+
+  const dyn = "fl_dynamic" + (state.level === 2 ? "" : ":" + state.level);
+
+  // Whole modules, sub-modules or tools that hold the given tools and nothing outside "allowed".
+  const units = (tools: Set<string>, allowed: Set<string>): { text: string; say: string }[] => {
+    const out: { text: string; say: string }[] = [];
+    for (const [m, subs] of Object.entries(manifest.modules)) {
+      const all = Object.values(subs).flat();
+      if (!all.some((n) => tools.has(n))) continue;
+      if (all.every((n) => allowed.has(n))) { out.push({ text: presetNames.includes(m) ? "m_" + m : m, say: `the ${m} module` }); continue; }
+      for (const [sub, names] of Object.entries(subs)) {
+        if (!names.some((n) => tools.has(n))) continue;
+        if (names.length > 1 && names.every((n) => allowed.has(n))) out.push({ text: `${m}:${sub}`, say: `${m}: ${sub}` });
+        else names.filter((n) => tools.has(n)).forEach((n) => out.push({ text: "op_" + n, say: n }));
+      }
+    }
+    return out;
+  };
+
+  // Tools a filter removes may be named or left out freely, so the path depends only on what is served.
+  const free = new Set(allNames.filter((n) => isBlocked(manifest, state, n)));
+  const okL = new Set([...wantL, ...free]);
+  const both = new Set([...wantL, ...wantD, ...free]);
+  const off = new Set(allNames.filter((n) => !wantL.has(n) && !wantD.has(n)));
+  const notListed = new Set(allNames.filter((n) => !wantL.has(n)));
+  const base = (p: string, demand: boolean): Component =>
+    ({ text: p + (demand ? "," + dyn : ""), kind: demand || presetSets[p]!.dynamic.size ? "demand" : "listed", say: `The ${p} preset${demand ? ", on demand" : ""}.` });
+  // A base to start from: nothing, a general preset, one on demand, or one listed with all on demand.
+  const general = BASE_PRESETS.filter((p) => presetNames.includes(p));
+  const listedOnly = general.filter((p) => presetSets[p]!.dynamic.size === 0);
+  const bases: Component[][] = [
+    [],
+    ...general.map((p) => [base(p, false)]),
+    ...listedOnly.map((p) => [base(p, true)]),
+    ...listedOnly.filter((p) => p !== "all" && presetNames.includes("all")).map((p) => [base(p, false), base("all", true)]),
+  ];
+  const candidates: Component[][] = [];
+  for (const start of bases) {
+    const comps = start.map((c) => ({ ...c }));
+    let served = { named: new Set<string>(), dynamic: new Set<string>() };
+    const read = () => {
+      if (comps.length === 0) return true;
+      try { const r = resolve(manifest, pathOf(comps)); served = { named: new Set(r.named), dynamic: new Set(r.dynamic) }; return true; } catch { return false; }
+    };
+    if (!read()) continue;
+    // Cut inside the base what it lists but should not.
+    const unwanted = new Set([...served.named].filter((n) => !okL.has(n)));
+    if (unwanted.size && comps[0]) {
+      const cuts = units(unwanted, notListed);
+      const [name = "", ...flags] = comps[0].text.split(",");
+      comps[0].text = [name, ...cuts.map((c) => "-" + c.text), ...flags].join(",");
+      comps[0].say = comps[0].say.replace(/\.$/, "") + ` without ${cuts.map((c) => c.say).join(", ")}.`;
+      if (!read()) continue;
+    }
+    // Add what is missing: listed first, then on demand.
+    const needL = new Set([...wantL].filter((n) => !served.named.has(n)));
+    comps.push(...cover(cx, needL, okL, "", "listed", "listed"));
+    const needD = new Set([...wantD].filter((n) => !served.dynamic.has(n)));
+    comps.push(...cover(cx, needD, both, "", "demand", "on demand").map((c) => ({ ...c, text: c.text + "," + dyn })));
+    if (!read()) continue;
+    // Cut what is served but should be off.
+    const extra = new Set([...served.named, ...served.dynamic].filter((n) => off.has(n) && !free.has(n)));
+    comps.push(...units(extra, off).map((c) => ({ text: "-" + c.text, kind: "filter" as ComponentKind, say: `Removes ${c.say}.` })));
+    candidates.push([...comps, ...g]);
+  }
+  // Drops components that change nothing.
+  const prune = (comps: Component[]): Component[] => {
+    let kept = comps;
+    for (let i = 0; i < kept.length - g.length;) {
+      const without = kept.filter((_, j) => j !== i);
+      // A single tool or a cut is only ever written when it is needed.
+      if (/^(op_|-)/.test(kept[i]!.text)) { i++; continue; }
+      if (without.length > g.length && serves(manifest, pathOf(without), wantL, wantD, state)) kept = without;
+      else i++;
+    }
+    return kept;
+  };
+  // Fewest names wins, then the shorter text.
+  const ranked = (list: Component[][]) => list
+    .map((c) => ({ c, text: pathOf(c), names: pathOf(c).slice(5).split(/[/,]/).filter((w) => w && !/^(fl|f)_/.test(w)).length }))
+    .sort((x, y) => x.names - y.names || x.text.length - y.text.length)
+    .map((x) => x.c);
+  const found = ranked(ranked(candidates.filter((c) => serves(manifest, pathOf(c), wantL, wantD, state))).slice(0, 3).map(prune))[0];
+  if (found) return done(found, true);
+
+  // Tool by tool: always exact.
+  const comps: Component[] = [
+    ...[...wantL].map((n) => ({ text: "op_" + n, kind: "listed" as ComponentKind, tools: [n], say: `The tool ${n}, listed.` })),
+    ...[...wantD].map((n) => ({ text: "op_" + n + "," + dyn, kind: "demand" as ComponentKind, tools: [n], say: `The tool ${n}, on demand.` })),
+    ...g.filter((c) => c.kind === "option"),
+  ];
+  return done(comps, serves(manifest, pathOf(comps), wantL, wantD, state));
+}
+
+const isReadonly = (c: string) => ["readonly", "x_write", "-write"].includes(c.toLowerCase());
+const isNoDestructive = (c: string) => ["x_destructive", "-destructive"].includes(c.toLowerCase());
+
+// Reads a server path into a builder state through the server's own parser; throws on an invalid path.
+// A filter in a component of its own becomes a switch; the tools are read without it.
+export function stateOf(manifest: SelectionManifest, path: string): BuilderState {
+  resolve(manifest, path);
+  const [pathname = "", query = ""] = path.split("?");
+  const parts = pathname.split("/");
+  const readonly = parts.some(isReadonly), noDestructive = parts.some(isNoDestructive);
+  const bare = parts.filter((c) => !isReadonly(c) && !isNoDestructive(c)).join("/") + (query ? "?" + query : "");
+  const r = resolve(manifest, bare);
+  // The one preset named by the path, when it is the whole selection.
+  const selecting = bare.split("?")[0]!.split("/").slice(2).filter((c) => c && !/^(fl|f)_/i.test(c));
+  const word = selecting.length === 1 && !query ? selecting[0]!.toLowerCase().replace(/^t_/, "") : "";
+  const preset = contextOf(manifest).presetNames.includes(word) ? word : undefined;
+  return {
+    ...(preset ? { preset } : {}),
+    listed: new Set(r.named),
+    demand: new Set(r.dynamic),
+    readonly,
+    noDestructive: noDestructive && !readonly,
+    level: r.level,
+    format: r.format,
+    inline: r.features.includes("inline_schemas"),
+    outs: r.features.includes("output_schemas"),
+    ...(r.public ? { public: true } : {}),
+  };
+}
