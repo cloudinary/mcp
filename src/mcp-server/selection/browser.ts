@@ -1,0 +1,93 @@
+/*
+ * Tool selection for a web page: resolves a selection against the manifest
+ * written at build time, with the parser the server uses.
+ */
+
+import { Catalog, type Tier, type ToolInfo } from "./catalog-core.js";
+import { type ResolvedSelection, Selection } from "./selection.js";
+
+export { SelectionError, type SelectionErrorCode } from "./errors.js";
+export type { ResolvedSelection } from "./selection.js";
+export {
+  type BuilderState,
+  type BuiltPath,
+  buildPath,
+  type Component,
+  type ComponentKind,
+  isBlocked,
+  pathOf,
+  stateOf,
+} from "./builder.js";
+export {
+  type Client,
+  type ClientId,
+  clients,
+  type InstallInput,
+  KEY_URL,
+  PACKAGE,
+  SERVER_NAME,
+  serveCommand,
+  shellQuote,
+} from "./install.js";
+
+export type ManifestTool = {
+  name: string;
+  title: string;
+  // First paragraph of the description.
+  summary: string;
+  module: string;
+  subModule: string;
+  tier: Tier;
+  // Length of the input schema as JSON.
+  schemaChars: number;
+};
+
+export type SelectionManifest = {
+  version: string;
+  // In catalog order.
+  tools: ManifestTool[];
+  modules: Record<string, Record<string, string[]>>;
+  presets: Record<string, string[] | string>;
+  aliases: Record<string, string>;
+  flags: string[];
+  formats: string[];
+  dynamicLevels: number[];
+  defaultPreset: string;
+};
+
+const catalogs = new WeakMap<SelectionManifest, Catalog>();
+
+// Builds the catalog of a manifest, once per manifest.
+export function catalogFrom(manifest: SelectionManifest): Catalog {
+  let catalog = catalogs.get(manifest);
+  if (!catalog) {
+    const defs = new Map<string, ToolInfo>(manifest.tools.map((tool) => [
+      tool.name,
+      {
+        name: tool.name,
+        annotations: {
+          readOnlyHint: tool.tier === "read",
+          destructiveHint: tool.tier === "destructive",
+        },
+      },
+    ]));
+    catalog = new Catalog(
+      defs,
+      manifest.modules,
+      manifest.presets,
+      manifest.aliases,
+    );
+    catalogs.set(manifest, catalog);
+  }
+  return catalog;
+}
+
+// Resolves a server URL or path ("/mcp/core?modules=video") and optional headers.
+export function resolve(
+  manifest: SelectionManifest,
+  url: string,
+  headers: Record<string, string> = {},
+): ResolvedSelection {
+  const request = new Request(new URL(url, "http://localhost"), { headers });
+  return Selection.fromRequest(request).resolve(catalogFrom(manifest));
+}
