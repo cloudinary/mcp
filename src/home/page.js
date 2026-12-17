@@ -2,7 +2,7 @@
  * The home page: choose tools, see their cost, and add the server to a client.
  */
 
-import { buildPath, clients as installClients, pathOf, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
+import { buildPath, clients as installClients, pathOf, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
 
 const manifest = JSON.parse(document.getElementById("home-manifest").textContent);
 const config = JSON.parse(document.getElementById("home-config").textContent);
@@ -17,6 +17,14 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const MAIN = ["default", "core", "all", "claude", "chatgpt"];
+const GUIDE = "https://github.com/cloudinary/mcp/blob/main/TOOL_SELECTION.md";
+// A drawing of what each app looks like; an app without one is shown without a preview.
+const APP_PREVIEW = {
+  "asset-gallery": `<div class="pv pv-gallery">${["#3448c5", "#0e9f8e", "#e0489b", "#e8770c", "#8b5cf6", "#4285f4"].map((c, i) => `<i style="--c:${c}">${i === 4 ? "&#9654;" : ""}</i>`).join("")}</div>`,
+  "asset-details": `<div class="pv pv-details"><i></i><div><s style="width:80%"></s><s style="width:55%"></s><s style="width:65%"></s><p><em>product</em><em>summer</em></p></div></div>`,
+  "asset-upload": `<div class="pv pv-upload"><div class="drop"><svg viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></svg><span>Drop a file or paste a URL</span></div><div class="bar"><i></i></div></div>`,
+};
+const SKILL_HUES = ["#3448c5", "#0e9f8e", "#e0489b", "#e8770c", "#8b5cf6", "#4285f4", "#10a37f"];
 const PRESET_LABEL = {
   default: "Default", core: "Core", all: "Everything", claude: "Claude directory", chatgpt: "ChatGPT directory",
   "asset-management": "Asset Management", "environment-config": "Environment Config", "structured-metadata": "Structured Metadata",
@@ -314,7 +322,7 @@ function render() {
   // Presets
   const active = [state.preset, ...presetNames].find((p) => p && !state.readonly && !state.noDestructive && sameSet(presetSets[p].named, b.wantL) && sameSet(presetSets[p].dynamic, b.wantD));
   const chip = (p) => `<button class="chip" data-p="${p}" aria-pressed="${active === p}">${PRESET_LABEL[p] ?? title(p)}<small>${presetSets[p].named.size}${presetSets[p].dynamic.size ? " + " + presetSets[p].dynamic.size : ""}</small></button>`;
-  $("start").innerHTML = `<span class="lead">Start from</span>${MAIN.map(chip).join("")}<span class="break"></span><span class="lead">Earlier servers</span>${presetNames.filter((p) => !MAIN.includes(p)).map(chip).join("")}`;
+  $("start").innerHTML = `<span class="lead">Start from</span>${MAIN.map(chip).join("")}<span class="break"></span><span class="lead">Earlier servers</span>${presetNames.filter((p) => !MAIN.includes(p)).map(chip).join("")}<span class="note">This server replaces the earlier Cloudinary MCP servers: pick one to keep its tools.</span>`;
   document.querySelectorAll(".chip").forEach((el) => el.onclick = () => { load(el.dataset.p === "default" ? "/mcp" : "/mcp/" + el.dataset.p); state.error = ""; render(); });
   // Hover card for a preset: what it is for, and its tools per module.
   const presetTip = (el) => {
@@ -420,7 +428,7 @@ function render() {
       $("detail").dataset.key = key; $("detail").dataset.view = view;
       $("detail").innerHTML = `<header>
         <div class="crumbs"><i class="dot" style="background:${HUES[dt.module] ?? "var(--brand)"};margin:0"></i>${title(dt.module)} &rsaquo; ${title(sub)} ${docsLink(MODULES[dt.module]?.sub[sub], title(sub) + " docs")}
-          <span class="dnav">${at >= 0 ? `<span>${at + 1} of ${visibleTools.length}</span>` : ""}<button class="btn" data-detail="${visibleTools[at - 1] ?? ""}" aria-label="Previous tool" ${at > 0 ? "" : "disabled"}>&uarr;</button><button class="btn" data-detail="${visibleTools[at + 1] ?? ""}" aria-label="Next tool" ${at >= 0 && at < visibleTools.length - 1 ? "" : "disabled"}>&darr;</button><button class="btn x" id="closedetail" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>
+          <span class="dnav">${at >= 0 ? `<span>${at + 1} of ${visibleTools.length}</span>` : ""}<button class="btn" data-detail="${visibleTools[at - 1] ?? ""}" aria-label="Previous tool" ${at > 0 ? "" : "disabled"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button><button class="btn" data-detail="${visibleTools[at + 1] ?? ""}" aria-label="Next tool" ${at >= 0 && at < visibleTools.length - 1 ? "" : "disabled"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button><button class="btn x" id="closedetail" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></div>
         <div class="th"><span class="tname">${dt.name}</span><span style="flex:1"></span>${tri("t:" + dt.name, e, blocked(dt))}</div>
         <div class="hints">${hints.map(([cls, ic, text, tip]) => `<span class="hint ${cls}" title="${tip}">${icon(ic)}${text}</span>`).join("")}</div>
       </header>
@@ -534,12 +542,12 @@ function render() {
   const key = local || state.auth === "key";
   const byUrl = local && state.run === "url";
   if (!byUrl && state.launch === "headers") state.launch = "flags";
-  const install = { url, surface: state.server, auth: state.auth, run: state.run, credentials: state.launch };
+  const install = { url, surface: state.server, auth: state.auth, run: state.run, credentials: state.launch, version: manifest.version };
   const LOOK = {
     cursor: { glyph: "&#10148;", hue: "#4f6bed", act: "Add to Cursor" },
     vscode: { glyph: "&lt;/&gt;", hue: "#0e9f8e", act: "Add to VS Code" },
     "claude-code": { glyph: "&gt;_", hue: "#e8770c" },
-    "claude-desktop": { glyph: "&#9673;", hue: "#d97757" },
+    "claude-desktop": { glyph: "&#9673;", hue: "#d97757", act: "Download extension" },
     chatgpt: { glyph: "&#10022;", hue: "#10a37f" },
     codex: { glyph: "&#8984;", hue: "#111827" },
     gemini: { glyph: "&#10023;", hue: "#4285f4" },
@@ -571,6 +579,13 @@ function render() {
   $("copysnip").onclick = (e) => copy(c.code, e.target, "Copy");
   $("usenote").textContent = c.note ?? "";
   $("durl").textContent = !local && b.isDefault ? "Default tools: the URL needs no selection." : "";
+  // The selection as query parameters or headers, for clients that cannot change the URL.
+  $("reqforms").hidden = inApp || (local && !byUrl);
+  const forms = requestForms(manifest, path), bare = state.origin + "/mcp";
+  $("reqbody").innerHTML = !forms ? `<div class="note">The default needs no selection: use ${esc(bare)} as it is.</div>`
+    : `<div class="note">Use ${esc(bare)} and pass the selection as query parameters:</div><pre>${esc(bare + forms.query)}</pre>
+      <div class="note">or as headers:</div><pre>${esc(Object.entries(forms.headers).map(([k, v]) => `${k}: ${v}`).join("\n"))}</pre>
+      <div class="note">Headers can only narrow a selection the URL already makes. <a href="${GUIDE}#headers" target="_blank" rel="noopener">Query parameters and headers</a></div>`;
   document.querySelectorAll("[data-auth]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.auth === state.auth)));
   $("auth").closest(".authrow").hidden = local;
   $("authnote").textContent = local ? "Find the API key, secret and cloud name in the Cloudinary Console, under API Keys."
@@ -584,7 +599,7 @@ function render() {
     <div class="stat"><b>~${fmt(tokens(chars / CLAUDE_CHARS_PER_TOKEN))}</b><span>tokens in Claude</span></div>
     <span class="sp"></span><button class="btn ${state.custom ? "" : "primary"}" id="customize">${state.custom ? "Hide customization" : "Customize tools"}</button>`;
   $("customize").onclick = () => { state.custom = !state.custom; render(); if (state.custom) $("builder").scrollIntoView({ behavior: "smooth", block: "start" }); };
-  $("facts").innerHTML = `<span><b>${tools.length}</b> tools</span><span><b>${Object.keys(manifest.modules).length}</b> modules</span><span>${state.server === "local" ? "Runs on your machine with your API key" : "Sign in with your Cloudinary account or an API key"}</span>`;
+  $("facts").innerHTML = `<span>v${esc(manifest.version)}</span><span><b>${tools.length}</b> tools</span><span><b>${Object.keys(manifest.modules).length}</b> modules</span><span>${state.server === "local" ? "Runs on your machine with your API key" : "Sign in with your Cloudinary account or an API key"}</span>`;
 
   // Catalog
   const stName = { L: "listed", D: "on demand", O: "off" };
@@ -718,6 +733,22 @@ document.querySelectorAll("[data-theme-set]").forEach((el) => el.onclick = () =>
 let savedTheme = "system";
 try { savedTheme = localStorage.getItem("builder-theme") ?? "system"; } catch { /* storage unavailable */ }
 setTheme(["light", "dark"].includes(savedTheme) ? savedTheme : "system");
+
+// Parts that do not change: apps, skills, versions and the hosted reference.
+const apps = manifest.apps ?? [], skills = manifest.skills ?? [];
+$("appslist").innerHTML = apps.map((a) => `<div class="app">${APP_PREVIEW[a.app] ?? ""}<div class="bd"><h3>${esc(a.name)}</h3><p>${esc(a.description)}.</p>
+  <div class="opens">Opens with ${a.tools.map((t) => `<button data-detail="${esc(t)}">${esc(t)}</button>`).join("")}</div></div></div>`).join("");
+$("appslist").querySelectorAll("[data-detail]").forEach((el) => el.onclick = () => { state.detail = el.dataset.detail; state.fullDesc = false; render(); });
+$("skillslist").innerHTML = skills.map((s, i) => {
+  const body = `<span class="ico" style="--c:${SKILL_HUES[i % SKILL_HUES.length]}">${esc(s.title[0] ?? "")}</span><b>${esc(s.title)}${s.version ? `<small>v${esc(s.version)}</small>` : ""}</b>
+    <p>${esc(s.summary)}</p><code>${esc(s.name)} &middot; ${s.files} file${s.files === 1 ? "" : "s"}</code>`;
+  return s.url ? `<a class="skill" href="${esc(s.url)}" target="_blank" rel="noopener">${body}</a>` : `<div class="skill">${body}</div>`;
+}).join("");
+$("appsgroup").hidden = !apps.length;
+$("skillsgroup").hidden = !skills.length;
+$("extras").hidden = !apps.length && !skills.length;
+$("versions").textContent = `@cloudinary/mcp v${manifest.version}${config.serviceVersion ? ` · Service v${config.serviceVersion}` : ""}`;
+$("reference").hidden = config.surface !== "hosted";
 
 // A path in the address bar's hash opens the builder on that selection; "open=a,b" expands rows.
 const [hashPath, hashOpen] = decodeURIComponent(location.hash.slice(1)).split("&open=");

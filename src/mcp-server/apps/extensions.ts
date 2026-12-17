@@ -29,14 +29,15 @@ type AppSpec = {
   description: string;
   tools: readonly { tool: string; title: string }[];
   render: (toolName?: string) => string;
+  // Part of the server's own configuration, not shown as a feature.
+  internal?: boolean;
 };
 
 const APP_SPECS: readonly AppSpec[] = [
   {
     app: "asset-gallery",
     name: "Asset Gallery",
-    description:
-      "Interactive asset gallery for browsing Cloudinary images, videos, files, and search results",
+    description: "Browse images, videos and files as a grid, right in the chat",
     tools: [
       { tool: "list-images", title: "Browse Images" },
       { tool: "list-videos", title: "Browse Videos" },
@@ -48,15 +49,14 @@ const APP_SPECS: readonly AppSpec[] = [
   {
     app: "asset-details",
     name: "Asset Details",
-    description: "Interactive single-asset detail view for Cloudinary assets",
+    description: "See one asset with its preview, metadata and tags",
     tools: [{ tool: "get-asset-details", title: "Asset Details" }],
     render: getAssetDetailsHtml,
   },
   {
     app: "asset-upload",
     name: "Asset Upload",
-    description:
-      "Interactive upload interface for uploading assets to Cloudinary",
+    description: "Pick a file or URL, set options, and upload without leaving the chat",
     tools: [{ tool: "upload-asset", title: "Upload Asset" }],
     render: getAssetUploadHtml,
   },
@@ -67,8 +67,17 @@ const APP_SPECS: readonly AppSpec[] = [
       "Interactive tool picker: choose the tools a connection serves and copy its URL or client configuration",
     tools: [{ tool: "configure-mcp", title: "Configure MCP" }],
     render: getMcpConfigHtml,
+    internal: true,
   },
 ];
+
+// Each app users see as a feature, with the tools it is shown for, without its page.
+export const APP_INFO = APP_SPECS.filter((s) => !s.internal).map(({ app, name, description, tools }) => ({
+  app,
+  name,
+  description,
+  tools: tools.map((t) => t.tool),
+}));
 
 function appResourceContent(uri: URL, html: string) {
   return {

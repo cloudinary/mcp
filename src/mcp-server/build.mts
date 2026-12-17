@@ -62,18 +62,21 @@ async function generateSkillsData() {
 
     const names: string[] = JSON.parse(await readFile(SKILLS_LIST, "utf8"));
     const skills: Record<string, Record<string, string>> = {};
+    const sources: Record<string, string> = {};
     for (const name of names) {
       const dir = await findSkill(join(work, "src", "skills"), name);
       if (!dir) {
         throw new Error(`Skill ${name} not found in ${SKILLS_REPO}`);
       }
       skills[name] = await readTree(dir);
+      sources[name] = `https://github.com/${SKILLS_REPO}/tree/${commit}/${relative(join(work, "src"), dir).split(sep).join("/")}`;
     }
 
     await writeFile(
       "./src/mcp-server/skills-data.ts",
       `// Auto-generated at build time from ${SKILLS_REPO}@${commit}
 export const skills: Record<string, Record<string, string>> = ${JSON.stringify(skills, null, 2)};
+export const sources: Record<string, string> = ${JSON.stringify(sources, null, 2)};
 `,
     );
     console.log(`Bundled ${names.length} skills from ${SKILLS_REPO}@${commit}`);

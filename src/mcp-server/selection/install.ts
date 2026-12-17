@@ -13,6 +13,8 @@ export type InstallInput = {
   run: "stdio" | "url";
   // Local only: start options, CLOUDINARY_URL, or (URL only) request headers.
   credentials: "flags" | "env" | "headers";
+  // Package version, for the Claude Desktop extension download.
+  version?: string;
 };
 
 export type ClientId =
@@ -90,13 +92,14 @@ type Server =
   | { kind: "http"; url: string; headers?: Record<string, string> }
   | { kind: "stdio"; command: string; args: string[]; env?: Record<string, string> };
 
-// The package started by the client, serving the URL's selection.
+// The package started by the client, serving the URL's selection; none for the default.
 function stdioOf(input: InstallInput): Server {
   const env = input.credentials === "env";
+  const selection = selectionOf(input.url);
   return {
     kind: "stdio",
     command: "npx",
-    args: ["-y", PACKAGE, "start", "--select", selectionOf(input.url) || "default", ...(env ? [] : FLAGS)],
+    args: ["-y", PACKAGE, "start", ...(selection ? ["--select", selection] : []), ...(env ? [] : FLAGS)],
     ...(env ? { env: { CLOUDINARY_URL: KEY_URL } } : {}),
   };
 }
@@ -178,6 +181,10 @@ function addCommand(cli: "claude" | "gemini", server: Server): string {
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
+// The Claude Desktop extension of a release.
+export const mcpbUrl = (version: string) =>
+  `https://github.com/cloudinary/mcp/releases/download/v${version}/mcp-server.mcpb`;
+
 // Every client, in display order.
 export function clients(input: InstallInput): Client[] {
   const server = serverOf(input);
@@ -223,10 +230,20 @@ export function clients(input: InstallInput): Client[] {
       : {
         id: "claude-desktop",
         label: "Claude Desktop",
-        how: "Config file",
-        steps: ["Add this to claude_desktop_config.json, then restart Claude."],
+        how: input.version ? "Extension" : "Config file",
+        steps: input.version
+          ? ["Download the extension and open it in Claude Desktop, then enter your API key, secret and cloud name.", "Or add this to claude_desktop_config.json, then restart Claude."]
+          : ["Add this to claude_desktop_config.json, then restart Claude."],
         code: json({ mcpServers: { [SERVER_NAME]: entry(desktop) } }),
-        ...(stdio ? {} : { note: "Claude Desktop starts its own copy from its config file, with the same tools." }),
+        ...(input.version ? { link: mcpbUrl(input.version) } : {}),
+        ...(input.version || !stdio
+          ? {
+            note: [
+              ...(input.version ? ["The extension serves the default tools; for the tools chosen here, use the config file."] : []),
+              ...(stdio ? [] : ["Claude Desktop starts its own copy from its config file, with the same tools."]),
+            ].join(" "),
+          }
+          : {}),
       },
     {
       id: "chatgpt",

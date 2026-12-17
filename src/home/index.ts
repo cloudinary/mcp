@@ -11,13 +11,15 @@ import type {
 export type HomeConfig = {
   // Local: clients start the package on the user's machine. Hosted: clients connect to this server's URL. App: inside a chat client, set by the tool result.
   surface: "hosted" | "local" | "app";
+  // Version of the service that hosts the package; hosted only.
+  serviceVersion?: string;
 };
 
 const CONFIG = "__HOME_CONFIG__";
 
 // The built page with its config filled in.
 export function fillPage(page: string, config: HomeConfig): string {
-  const json = JSON.stringify({ surface: config.surface }).replaceAll("<", "\\u003c");
+  const json = JSON.stringify({ surface: config.surface, ...(config.serviceVersion ? { serviceVersion: config.serviceVersion } : {}) }).replaceAll("<", "\\u003c");
   return page.replace(CONFIG, () => json);
 }
 

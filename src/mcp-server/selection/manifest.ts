@@ -2,6 +2,8 @@
  * Builds the selection manifest: the tools with their grouping, and the names a selection may use.
  */
 
+import { APP_INFO } from "../apps/extensions.js";
+import type { SkillSummary } from "../skills.js";
 import type { SelectionManifest } from "./browser.js";
 import type { ToolCatalog } from "./catalog.js";
 import { inputSchemaOf, summary } from "./dynamic.js";
@@ -11,6 +13,7 @@ import { DYNAMIC_LEVELS, FEATURE_FLAGS, FORMATS } from "./selection.js";
 export function buildManifest(
   catalog: ToolCatalog,
   version: string,
+  skills: SkillSummary[] = [],
 ): SelectionManifest {
   const tools = catalog.toolNames.map((name) => {
     const entry = catalog.get(name)!;
@@ -36,5 +39,7 @@ export function buildManifest(
     formats: FORMATS,
     dynamicLevels: DYNAMIC_LEVELS,
     defaultPreset: DEFAULT_PRESET,
+    apps: APP_INFO,
+    skills,
   };
 }

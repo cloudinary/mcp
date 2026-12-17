@@ -33,6 +33,11 @@ describe("home page", () => {
     expect(fillPage(built, { surface: "app" })).toContain('id="home-config">{"surface":"app"}<');
   });
 
+  test("the service version is passed only when set", () => {
+    expect(fillPage(built, { surface: "hosted", serviceVersion: "1.2.0" })).toContain('id="home-config">{"surface":"hosted","serviceVersion":"1.2.0"}<');
+    expect(fillPage(built, { surface: "hosted" })).toContain('id="home-config">{"surface":"hosted"}<');
+  });
+
   test("nothing from the prototype or other hosts", () => {
     for (const s of ["localhost:3000", "localhost:2719", "../../esm", "fonts.googleapis", "Preview as", "data-server"]) {
       expect(page).not.toContain(s);

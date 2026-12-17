@@ -24,11 +24,13 @@ export {
   clients,
   type InstallInput,
   KEY_URL,
+  mcpbUrl,
   PACKAGE,
   SERVER_NAME,
   serveCommand,
   shellQuote,
 } from "./install.js";
+export { type RequestForms, requestForms } from "./request-forms.js";
 
 export type ManifestTool = {
   name: string;
@@ -53,6 +55,10 @@ export type SelectionManifest = {
   formats: string[];
   dynamicLevels: number[];
   defaultPreset: string;
+  // MCP Apps the server can show, with the tools each is shown for.
+  apps: { app: string; name: string; description: string; tools: string[] }[];
+  // Skills the server serves.
+  skills: { name: string; title: string; version?: string; summary: string; files: number; url?: string }[];
 };
 
 const catalogs = new WeakMap<SelectionManifest, Catalog>();

@@ -44,6 +44,18 @@ export function normalizeFrontmatter(text: string): string {
   return lines.join("\n");
 }
 
+// Loads where each bundled skill comes from; none when the build has not run.
+export async function loadSkillSources(): Promise<Record<string, string>> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore -- generated at build time
+    const data = await import("./skills-data.js");
+    return (data.sources ?? {}) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 // Loads the skills written by the build; none when the build has not run.
 export async function loadBundledSkills(): Promise<SkillFiles> {
   try {
@@ -108,6 +120,38 @@ async function loadSkills(all: SkillFiles): Promise<Loaded> {
     entries.push(await skillEntry(name, normalized, { baseUri: BASE_URI }));
   }
   return { entries, files, dirs: buildDirs(entries) };
+}
+
+export type SkillSummary = {
+  name: string;
+  // The SKILL.md heading without the "Cloudinary" prefix.
+  title: string;
+  version?: string;
+  // The first sentence of the description.
+  summary: string;
+  files: number;
+  url?: string;
+};
+
+// Title, version, one-sentence summary and size of each skill, for the home page.
+export async function summarizeSkills(
+  all: SkillFiles,
+  sources: Record<string, string> = {},
+): Promise<SkillSummary[]> {
+  const { entries } = await loadSkills(all);
+  return Object.entries(all).map(([name, files], i) => {
+    const front = entries[i]!.frontmatter as { description: string; metadata?: { version?: unknown } };
+    const heading = /^# (.+)$/m.exec(files["SKILL.md"]!.replace(/^---\n[\s\S]*?\n---\n/, ""))?.[1] ?? name;
+    const version = front.metadata?.version;
+    return {
+      name,
+      title: heading.replace(/^Cloudinary\s+/i, "").replace(/\s+Skill$/i, "").trim() || name,
+      ...(version !== undefined ? { version: String(version) } : {}),
+      summary: front.description.trim().split(/(?<=\.)\s/)[0]!,
+      files: Object.keys(files).length,
+      ...(sources[name] ? { url: sources[name] } : {}),
+    };
+  });
 }
 
 // Serves the skills from the MCP server through the skills extension.

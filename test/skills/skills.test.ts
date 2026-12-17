@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { McpServer } from "@modelcontextprotocol/server";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { attachSkills, type SkillFiles } from "../../src/mcp-server/skills.ts";
+import { attachSkills, type SkillFiles, summarizeSkills } from "../../src/mcp-server/skills.ts";
 
 const FILES: SkillFiles = {
   "demo-skill": {
@@ -71,5 +71,22 @@ describe("skills", () => {
     const { request } = await connect({});
     const { result } = await request("skills/list");
     expect(result.skills).toEqual([]);
+  });
+});
+
+describe("summarizeSkills", () => {
+  const files: SkillFiles = {
+    "cloudinary-demo": {
+      "SKILL.md": "---\nname: cloudinary-demo\ndescription: \"Builds demos. Use when asked for one.\"\nmetadata:\n  version: 1.2.0\n---\n\n# Cloudinary Demo Skill\n",
+      "references/a.md": "# A\n",
+    },
+    "plain": { "SKILL.md": "---\nname: plain\ndescription: No version here\n---\n\nNo heading.\n" },
+  };
+
+  test("title, version, first sentence, file count and source", async () => {
+    expect(await summarizeSkills(files, { "cloudinary-demo": "https://example.com/demo" })).toEqual([
+      { name: "cloudinary-demo", title: "Demo", version: "1.2.0", summary: "Builds demos.", files: 2, url: "https://example.com/demo" },
+      { name: "plain", title: "plain", summary: "No version here", files: 1 },
+    ]);
   });
 });
