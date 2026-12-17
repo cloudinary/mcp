@@ -13,7 +13,9 @@ import { Register } from "../extensions.js";
 import { getAssetGalleryHtml } from "./asset-gallery-app.js";
 import { getAssetDetailsHtml } from "./asset-details-app.js";
 import { getAssetUploadHtml } from "./asset-upload-app.js";
+import { getMcpConfigHtml } from "./mcp-config-app.js";
 import type { McpApp } from "./config.js";
+import { appRoutingOf, getRouterHtml, injectAppCalls, ROUTER_URI_TEMPLATE, routerUri } from "./router.js";
 import { appUri, appUriTemplate, MCP_APP_MIME_TYPE } from "./uri.js";
 
 const CSP_RESOURCE_DOMAINS = [
@@ -58,6 +60,14 @@ const APP_SPECS: readonly AppSpec[] = [
     tools: [{ tool: "upload-asset", title: "Upload Asset" }],
     render: getAssetUploadHtml,
   },
+  {
+    app: "mcp-config",
+    name: "MCP Configuration",
+    description:
+      "Interactive tool picker: choose the tools a connection serves and copy its URL or client configuration",
+    tools: [{ tool: "configure-mcp", title: "Configure MCP" }],
+    render: getMcpConfigHtml,
+  },
 ];
 
 function appResourceContent(uri: URL, html: string) {
@@ -77,10 +87,42 @@ function appResourceContent(uri: URL, html: string) {
   };
 }
 
+// The app of each tool that has one.
+export const APP_OF_TOOL: Readonly<Record<string, McpApp>> = Object.fromEntries(
+  APP_SPECS.flatMap((spec) => spec.tools.map(({ tool }) => [tool, spec.app])),
+);
+
 export function registerAppResources(
   register: Register,
   enabledApps: Set<McpApp>,
+  server?: object,
 ): void {
+  // The router of each dynamic executor that can run a tool with an app.
+  if (enabledApps.size > 0) {
+    register.resourceTemplate({
+      name: "Cloudinary Apps",
+      description: "Shows the app of a tool run through the dynamic tools",
+      metadata: { mimeType: MCP_APP_MIME_TYPE },
+      resource: new ResourceTemplate(ROUTER_URI_TEMPLATE, {
+        list: async () => ({
+          resources: Object.keys(appRoutingOf(server)?.routers ?? {}).map((executor) => ({
+            uri: routerUri(executor),
+            name: "Cloudinary Apps",
+            mimeType: MCP_APP_MIME_TYPE,
+          })),
+        }),
+      }),
+      scopes: [],
+      read: async (_client, uri, vars, _extra) => {
+        const routing = appRoutingOf(server);
+        const tools = routing?.routers[String(vars["executor"] ?? "")] ?? {};
+        const render = (app: McpApp) =>
+          injectAppCalls(APP_SPECS.find((spec) => spec.app === app)!.render(), routing);
+        return appResourceContent(uri, getRouterHtml(tools, render));
+      },
+    });
+  }
+
   for (const spec of APP_SPECS) {
     if (!enabledApps.has(spec.app)) continue;
 
@@ -100,7 +142,7 @@ export function registerAppResources(
       scopes: [],
       read: async (_client, uri, vars, _extra) => {
         const tool = String(vars["tool"] ?? "");
-        return appResourceContent(uri, spec.render(tool || undefined));
+        return appResourceContent(uri, injectAppCalls(spec.render(tool || undefined), appRoutingOf(server)));
       },
     });
   }

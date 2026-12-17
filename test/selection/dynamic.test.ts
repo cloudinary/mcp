@@ -10,6 +10,8 @@ import {
   type DynamicOptions,
   registerDynamicMode,
 } from "../../src/mcp-server/selection/dynamic.ts";
+import { PUBLIC_TOOLS } from "../../src/mcp-server/selection/groups.ts";
+import { isPublicCall } from "../../src/mcp-server/selection/server.ts";
 
 type Registered = {
   annotations: Record<string, unknown>;
@@ -259,5 +261,40 @@ describe("instructions", () => {
   test("the wording says whether some tools are listed directly", () => {
     expect(dynamicInstructions(2, true)).toContain("Some tools");
     expect(dynamicInstructions(2, false)).toContain("not listed directly");
+  });
+});
+
+describe("calls that need no credentials", () => {
+  test("every public tool is in the catalog", () => {
+    for (const name of PUBLIC_TOOLS) expect(catalog.get(name)).toBeDefined();
+  });
+
+  test("a public tool called by name", () => {
+    expect(isPublicCall("get-tx-reference")).toBe(true);
+  });
+
+  test("search and describe at levels 2 and 3", () => {
+    expect(isPublicCall("search_tools", { search_terms: ["upload"] })).toBe(true);
+    expect(isPublicCall("describe_tool", { tool_names: ["upload-asset"] })).toBe(true);
+  });
+
+  test("the level 1 tool only for search and describe", () => {
+    expect(isPublicCall("cloudinary", { action: "search" })).toBe(true);
+    expect(isPublicCall("cloudinary", { action: "describe" })).toBe(true);
+    expect(isPublicCall("cloudinary", { action: "execute", name: "get-tx-reference" })).toBe(false);
+    expect(isPublicCall("cloudinary", {})).toBe(false);
+    expect(isPublicCall("cloudinary")).toBe(false);
+  });
+
+  test("executors are never public, whatever they run", () => {
+    for (const executor of ["execute", "execute_read", "execute_write", "execute_destructive"]) {
+      expect(isPublicCall(executor, { name: "get-tx-reference" })).toBe(false);
+    }
+  });
+
+  test("other tools and unknown names", () => {
+    expect(isPublicCall("search-assets")).toBe(false);
+    expect(isPublicCall("sign-upload")).toBe(false);
+    expect(isPublicCall("nope")).toBe(false);
   });
 });

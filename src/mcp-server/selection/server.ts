@@ -2,14 +2,32 @@
  * Builds the MCP server for one request from its tool selection.
  */
 
+import { APP_OF_TOOL } from "../apps/extensions.js";
+import { type AppRouting, routerUri, setAppRouting } from "../apps/router.js";
 import type {
   Request as ExpressRequest,
   Response as ExpressResponse,
 } from "express";
 import { instructions } from "../server-info.js";
+import * as z from "zod";
 import { buildAnnotationFilter } from "../tools.js";
 import { type CatalogEntry, ToolCatalog } from "./catalog.js";
-import { dynamicInstructions, registerDynamicMode } from "./dynamic.js";
+import {
+  dynamicInstructions,
+  isPublicDynamicCall,
+  executorName,
+  registerDynamicMode,
+} from "./dynamic.js";
+import { CONFIGURE_TOOL, mcpConfigOf, withMcpConfig } from "./configure.js";
+import {
+  DESCRIBE_MCP_ANNOTATIONS,
+  DESCRIBE_MCP_DESCRIPTION,
+  DESCRIBE_MCP_META,
+  DESCRIBE_MCP_TOOL,
+  describeMcpEntry,
+  describeMcpInput,
+  describeMcpTool,
+} from "./describe.js";
 import { SelectionError } from "./errors.js";
 import { withFormat } from "./format.js";
 import {
@@ -34,7 +52,7 @@ type ServerFilters = Pick<
   "allowedTools" | "scopes" | "annotationFilter" | "dynamic"
 >;
 
-export type OperatorOptions = Pick<PolicyOptions, "limit" | "features">;
+export type OperatorOptions = Pick<PolicyOptions, "limit" | "features" | "select">;
 
 // Modes served unless the caller passes its own list.
 export const AVAILABLE_MODES: Mode[] = ["named", "dynamic"];
@@ -45,6 +63,7 @@ const SERVER_DYNAMIC_LEVEL: DynamicLevel = 3;
 const LIMIT_ENV = "CLOUDINARY_MCP_LIMIT";
 const FEATURES_ENV = "CLOUDINARY_MCP_FEATURES";
 const MODE_ENV = "CLOUDINARY_MCP_MODE";
+const SELECT_ENV = "CLOUDINARY_MCP_SELECT";
 const SERVER_MODES = ["dynamic"] as const;
 
 // Returns the server mode of the command line, or of the environment.
@@ -60,10 +79,10 @@ function serverMode(flags: SelectionFlags): SelectionFlags["mode"] {
   return known;
 }
 
-// Builds the policy from the command line, with the limit, features and mode also read from the environment.
+// Builds the policy from the command line, with the limit, features, mode and selection also read from the environment.
 export function policyFromFlags(flags: SelectionFlags): Policy {
   const features = flags.features ?? process.env[FEATURES_ENV]?.split(",");
-  return createPolicy({
+  const policy = createPolicy({
     allowedTools: flags.tool,
     scopes: flags.scope,
     annotationFilter: buildAnnotationFilter(flags["tool-annotations"]),
@@ -71,7 +90,17 @@ export function policyFromFlags(flags: SelectionFlags): Policy {
   }, {
     limit: flags.limit ?? process.env[LIMIT_ENV],
     features: features?.map((f) => f.trim()).filter(Boolean),
+    select: flags.select ?? process.env[SELECT_ENV],
   });
+  // An invalid selection fails at start-up, not on the first connection.
+  if (policy.select !== undefined) resolveSelection(undefined, policy);
+  return policy;
+}
+
+// A request for a selection given as the path after /mcp/.
+function selectRequest(select: string): Request {
+  const path = select.startsWith("/mcp") ? select : `/mcp/${select.replace(/^\/+/, "")}`;
+  return new Request(new URL(path, "http://localhost"));
 }
 
 // Builds the policy from the server's filters and the operator's options.
@@ -88,16 +117,15 @@ export function createPolicy(
   }, ToolCatalog.load());
 }
 
-// Resolves what a request is served; with no request, every tool the policy allows.
+// Resolves what a request is served; with no request, the policy's selection, or else the default.
 export function resolveSelection(
   req: Request | undefined,
   policy: Policy = createPolicy(),
   availableModes: Mode[] = AVAILABLE_MODES,
 ): ResolvedSelection {
   const catalog = ToolCatalog.load();
-  const requested = req
-    ? Selection.fromRequest(req).resolve(catalog)
-    : Selection.parse("").resolve(catalog, catalog.toolNames);
+  const request = req ?? selectRequest(policy.select ?? "");
+  const requested = Selection.fromRequest(request).resolve(catalog);
   const resolved = policy.apply(requested);
 
   if (!availableModes.includes(resolved.mode)) {
@@ -110,16 +138,20 @@ export function resolveSelection(
   return resolved;
 }
 
+// Whether a tool call needs no credentials: a public tool called by name, or a dynamic call that only reads the catalog.
+export function isPublicCall(name: string, args?: unknown): boolean {
+  return ToolCatalog.load().isPublic(name) || isPublicDynamicCall(name, args);
+}
+
 // Creates the server with the tools the request selects, within the policy.
 export function createServerForRequest(
   req: Request | undefined,
   deps: ServerDeps,
   policy: Policy = createPolicy(deps),
 ) {
-  const { mode, level, named, dynamic, format, features } = resolveSelection(
-    req,
-    policy,
-  );
+  const resolved = resolveSelection(req, policy);
+  const { mode, level, named, dynamic, format, features } = resolved;
+  const config = mcpConfigOf(req, resolved);
   const outputSchemas = features.includes(OUTPUT_SCHEMAS_FLAG);
   // The policy has already applied the server's own tool list and dynamic option.
   const selected: ServerDeps = {
@@ -127,21 +159,34 @@ export function createServerForRequest(
     allowedTools: named,
     dynamic: false,
     wrapTool: (def) => {
-      const formatted = withFormat(def, format);
+      const formatted = withFormat(withMcpConfig(def, config), format);
       return outputSchemas
         ? withStructuredContent(formatted, format, deps.logger)
         : formatted;
     },
   };
+  // The configuration app reads tool definitions through an app-only tool.
+  const configApp = (deps.mcpApps ?? []).includes("mcp-config");
+  const describeListed = configApp && named.includes(CONFIGURE_TOOL);
+  const describeHidden = configApp && !describeListed && dynamic.includes(CONFIGURE_TOOL);
+  const registerDescribe = (server: ReturnType<typeof createServer>["server"]) => {
+    if (!describeListed) return;
+    server.registerTool(DESCRIBE_MCP_TOOL, {
+      description: DESCRIBE_MCP_DESCRIPTION,
+      inputSchema: z.object(describeMcpInput),
+      annotations: DESCRIBE_MCP_ANNOTATIONS,
+      _meta: DESCRIBE_MCP_META,
+    }, async (args) => describeMcpTool(args.tool));
+  };
   if (mode === "named") {
     const created = createServer(selected);
+    registerDescribe(created.server);
     if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
     return created;
   }
 
   const created = createServer({
     ...selected,
-    mcpApps: named.length > 0 ? deps.mcpApps : [],
     instructions: `${
       dynamicInstructions(level, named.length > 0)
     }\n\n${instructions}`,
@@ -150,25 +195,48 @@ export function createServerForRequest(
   const entries = dynamic
     .map((name) => catalog.get(name))
     .filter((e): e is CatalogEntry => e !== undefined)
-    .map((e) => ({ ...e, def: withFormat(e.def, format) }));
+    .map((e) => ({ ...e, def: withFormat(withMcpConfig(e.def, config), format) }));
+  registerDescribe(created.server);
   // The listed tools are registered before the dynamic ones, which declare no output schema.
   if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
+  // What the apps need: how to call each served tool, and the app tools each executor runs.
+  const enabledApps = new Set(deps.mcpApps ?? []);
+  const routing: AppRouting = {
+    calls: Object.fromEntries([
+      ...named.map((name) => [name, {}]),
+      ...entries.map((e) => [e.def.name, { via: executorName(level, e.tier), ...(level === 1 ? { single: true } : {}) }]),
+    ]),
+    routers: {},
+  };
+  const hidden = describeHidden ? [describeMcpEntry()] : [];
+  if (describeListed) routing.calls[DESCRIBE_MCP_TOOL] = {};
+  for (const e of hidden) {
+    routing.calls[e.def.name] = { via: executorName(level, e.tier), ...(level === 1 ? { single: true } : {}) };
+  }
+  for (const e of entries) {
+    const app = APP_OF_TOOL[e.def.name];
+    if (!app || !enabledApps.has(app)) continue;
+    (routing.routers[executorName(level, e.tier)] ??= {})[e.def.name] = app;
+  }
+  setAppRouting(created.server, routing);
   registerDynamicMode(created.server, entries, created.getClient, {
     level,
     inlineSchemas: features.includes(INLINE_SCHEMAS_FLAG),
+    appUriOf: (executor) => routing.routers[executor] ? routerUri(executor) : undefined,
+    hidden,
   });
   return created;
 }
 
 // Converts an Express request to the web request the selection reads.
-function toWebRequest(req: ExpressRequest): Request {
+export function toWebRequest(req: ExpressRequest): Request {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
     if (value !== undefined) {
       headers.set(name, Array.isArray(value) ? value.join(",") : value);
     }
   }
-  return new Request(`http://localhost${req.originalUrl}`, { headers });
+  return new Request(`${req.protocol}://${req.get("host") ?? "localhost"}${req.originalUrl}`, { headers });
 }
 
 // Answers 400 and returns true when the request's selection is invalid.

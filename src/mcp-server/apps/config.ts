@@ -4,12 +4,13 @@
 
 import { appUriPrefix } from "./uri.js";
 
-export type McpApp = "asset-gallery" | "asset-details" | "asset-upload";
+export type McpApp = "asset-gallery" | "asset-details" | "asset-upload" | "mcp-config";
 
 export const MCP_APPS: readonly McpApp[] = [
   "asset-gallery",
   "asset-details",
   "asset-upload",
+  "mcp-config",
 ];
 
 export const DEFAULT_MCP_APPS: readonly McpApp[] = [...MCP_APPS];
