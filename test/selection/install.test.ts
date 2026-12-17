@@ -148,9 +148,9 @@ describe("clients", () => {
 });
 
 describe("start options", () => {
-  test("the bare /mcp URL starts the default selection", () => {
+  test("the bare /mcp URL starts the package with no selection", () => {
     const cursor = byId(clients({ url: "http://localhost:2718/mcp", surface: "local", auth: "oauth", run: "stdio", credentials: "env" }), "cursor");
-    expect(JSON.parse(cursor.code).mcpServers.Cloudinary.args).toEqual(["-y", "@cloudinary/mcp", "start", "--select", "default"]);
+    expect(JSON.parse(cursor.code).mcpServers.Cloudinary.args).toEqual(["-y", "@cloudinary/mcp", "start"]);
   });
 });
 
@@ -179,5 +179,27 @@ describe("shellQuote", () => {
     expect(shellQuote("@cloudinary/mcp")).toBe("@cloudinary/mcp");
     expect(shellQuote("<api_key>")).toBe("'<api_key>'");
     expect(shellQuote("it's")).toBe(`'it'\\''s'`);
+  });
+});
+
+describe("Claude Desktop extension", () => {
+  const local: InstallInput = { url: LOCAL_URL, surface: "local", auth: "oauth", run: "stdio", credentials: "flags" };
+
+  test("local: links the release's .mcpb and says it serves the default tools", () => {
+    const desktop = byId(clients({ ...local, version: "1.2.3" }), "claude-desktop");
+    expect(desktop.link).toBe("https://github.com/cloudinary/mcp/releases/download/v1.2.3/mcp-server.mcpb");
+    expect(desktop.note).toContain("default tools");
+    expect(desktop.code).toContain("--select");
+  });
+
+  test("local by URL keeps the note on its own copy", () => {
+    const desktop = byId(clients({ ...local, run: "url", version: "1.2.3" }), "claude-desktop");
+    expect(desktop.note).toContain("default tools");
+    expect(desktop.note).toContain("its own copy");
+  });
+
+  test("no link without a version, and none for hosted", () => {
+    expect(byId(clients(local), "claude-desktop").link).toBeUndefined();
+    expect(byId(clients({ ...local, url: HOSTED_URL, surface: "hosted", version: "1.2.3" }), "claude-desktop").link).toBeUndefined();
   });
 });
