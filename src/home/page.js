@@ -298,7 +298,7 @@ function render() {
     $("cancel").onclick = () => { state.editing = false; state.error = ""; render(); };
   } else {
     $("address").innerHTML = `<div class="parts"><span class="origin">${esc(state.origin)}</span><span>/mcp</span>${
-      b.comps.map((c, i) => `<span class="sep">/</span><button class="seg ${c.kind}" data-i="${i}">${esc(c.text)}</button>`).join("")
+      b.comps.map((c, i) => `<span class="sep">/</span><button class="seg ${c.kind}" data-i="${i}">${esc(c.text).replaceAll(",", ",<wbr>")}</button>`).join("")
     }</div><div class="acts"><button class="btn" id="editbtn">Edit</button><button class="btn" id="copy">Copy URL</button><button class="btn primary" id="connectbtn">Add to a client</button></div>`;
     $("connectbtn").onclick = () => $("install").scrollIntoView({ behavior: "smooth" });
     $("editbtn").onclick = () => { state.editing = true; render(); };
@@ -326,6 +326,7 @@ function render() {
   document.querySelectorAll(".chip").forEach((el) => el.onclick = () => { load(el.dataset.p === "default" ? "/mcp" : "/mcp/" + el.dataset.p); state.error = ""; render(); });
   // Hover card for a preset: what it is for, and its tools per module.
   const presetTip = (el) => {
+    if (!matchMedia("(hover: hover)").matches) return;
     const p = el.dataset.p, set = presetSets[p], tip = $("wtip");
     const rows = Object.entries(manifest.modules).map(([m, subs]) => {
       const names = Object.values(subs).flat(), l = names.filter((n) => set.named.has(n)).length, d = names.filter((n) => set.dynamic.has(n)).length;
@@ -518,6 +519,7 @@ function render() {
   // Hover card for a square; its row stays bright and the others fade.
   const tip = $("wtip"), waffle = $("sees").querySelector(".waffle");
   const showTip = (el) => {
+    if (!matchMedia("(hover: hover)").matches) return;
     const n = el.dataset.detail, t = byName.get(n), e = eff(n), m = el.dataset.m;
     const why = blocked(t) ? (state.readonly ? "Off: read-only tools only" : "Off: no destructive tools") : { L: "In the model's tool list", D: "Found through search when needed", O: "Not available in this URL" }[e];
     tip.style.setProperty("--hue", HUES[m] ?? "var(--brand)");

@@ -60,7 +60,7 @@
   .address .parts { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; padding: 12px 16px; font-family: var(--mono); font-size: 18px; line-height: 28px; min-width: 0; }
   .address .origin { color: var(--text-3); }
   .address .sep { color: var(--text-3); padding: 0 1px; }
-  .seg { border-radius: 4px; padding: 2px 6px; cursor: default; white-space: nowrap; border: 0; background: none; font: inherit; }
+  .seg { border-radius: 4px; padding: 2px 6px; cursor: default; white-space: normal; overflow-wrap: anywhere; text-align: left; border: 0; background: none; font: inherit; }
   .seg.listed { background: var(--brand); color: var(--on-brand); }
   .seg.demand { background: var(--demand-soft); color: var(--demand); box-shadow: inset 0 0 0 1px var(--demand-line); }
   .seg.filter { background: var(--danger-soft); color: var(--danger); }
@@ -141,7 +141,7 @@
   .toolrow .t { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 
   .tri { display: inline-flex; border: 1px solid var(--line-2); border-radius: 4px; overflow: hidden; }
-  .tri button { height: 28px; padding: 0 10px; border: 0; background: var(--page); cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-2); border-left: 1px solid var(--line-2); }
+  .tri button { height: auto; min-height: 28px; padding: 0 10px; border: 0; background: var(--page); cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-2); border-left: 1px solid var(--line-2); }
   .tri button:first-child { border-left: 0; }
   .tri button:hover { color: var(--text); }
   .tri button[aria-pressed="true"].l { background: var(--brand); color: var(--on-brand); }
@@ -222,7 +222,7 @@
   .stabs .tab small { font-weight: 400; margin-left: 6px; color: var(--text-3); }
   .stabs .tab[aria-selected="true"] { color: var(--brand); border-color: var(--brand); }
   .stabs .sp { flex: 1; }
-  .stabs .tri button { height: 24px; }
+  .stabs .tri button { height: 24px; min-height: 0; }
   .tree { font-size: 13px; }
   .sn { border-left: 2px solid var(--line); margin: 0 0 0 5px; padding: 0 0 0 12px; }
   .tree > .sn { border-left: 0; margin-left: 0; padding-left: 0; }
@@ -352,7 +352,7 @@
   .crow .cname .icon { color: var(--hue); }
   .crow .cname b { display: block; font-weight: 600; } .crow .cname small { color: var(--text-2); font-size: 12px; }
   .crow .ctools { display: flex; flex-wrap: wrap; gap: 6px; }
-  .tchip { font-family: var(--mono); font-size: 12px; height: 26px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--page); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  .tchip { font-family: var(--mono); font-size: 12px; height: auto; min-height: 26px; overflow-wrap: anywhere; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--page); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
   .tchip:hover { border-color: var(--hue); color: var(--hue); }
   .tchip.O { color: var(--text-3); text-decoration: line-through; }
   .tchip .dot { width: 7px; height: 7px; }
@@ -449,6 +449,32 @@
   .serverun[hidden], .tri button[hidden] { display: none; }
   .launch { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--text-2); font-size: 13px; }
   footer.foot { max-width: 1360px; margin: 0 auto; padding: 56px 40px 40px; color: var(--text-3); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
+  @media (max-width: 1000px) { .nav, .hero, .sect, footer.foot { padding-left: 16px; padding-right: 16px; } }
+  /* Phones: nav on two rows, buttons under the URL, stats in two columns. */
+  @media (max-width: 600px) {
+    .nav { flex-wrap: wrap; row-gap: 8px; }
+    .nav .sp { flex-basis: 100%; }
+    .address { flex-wrap: wrap; }
+    .address .parts { font-size: 14px; }
+    .address .origin { min-width: 0; overflow-wrap: anywhere; }
+    .address .acts { flex-basis: 100%; padding: 0 12px 12px; }
+    .wrow { grid-template-columns: 1fr; }
+    .sizes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stabs { flex-wrap: wrap; }
+    .stabs .tri { margin-bottom: 6px; }
+  }
+  /* Narrow or short screens: the URL bar scrolls with the page. */
+  @media (max-width: 600px), (max-height: 500px) { .address-wrap { position: static; } }
+  /* Touch screens: tap targets of at least 24px. */
+  @media (pointer: coarse) {
+    .wc { width: 24px; height: 24px; }
+    .wcells { gap: 4px; }
+    .wkey .wc { width: 12px; height: 12px; }
+    .mini { gap: 4px; }
+    .mini button, .cyc { width: 24px; height: 24px; }
+    .switch { min-height: 24px; }
+    .nav a.lnk, .docs, .link { display: inline-flex; align-items: center; min-height: 24px; }
+  }
 </style>
 </head>
 <body>
