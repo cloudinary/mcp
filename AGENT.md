@@ -243,7 +243,17 @@ CI (`.github/workflows/test.yaml`) runs the type check and the tests on every pu
 
 ## Releases
 
-Generation, publishing and the changelog are automated by the workflows in `.github/workflows/`. `scripts/sync-server-json.sh` copies the version into `server.json` before a build. `scripts/tools-changelog.mjs` writes release notes by comparing the tool list of the last published version with the local build.
+Generation, publishing and the changelog are automated by the workflows in `.github/workflows/`. `scripts/sync-server-json.sh` copies the version into `server.json` before a build. `scripts/tools-changelog.mjs` writes release notes: a Changes list from the commit subjects since the last version tag, then the tool and dependency changes from comparing the last published version with the local build.
+
+### Commit messages
+
+The subject line of every commit can appear in the release notes, so write it for users of the server.
+
+- Subject: one line in the imperative that says what changed for a user, such as "Wrap long URLs on the home page". It is listed as written, with a trailing ` (#123)` removed.
+- Prefix a commit that users do not notice with its type, so the release notes leave it out: `chore:` (tooling, scripts, workflows, repo docs such as this file), `ci:`, `build:`, `test:`, `style:` or `refactor:`. A scope is allowed: `chore(changelog): …`.
+- User-facing commits need no prefix. `feat:`, `fix:`, `perf:`, `revert:` and `docs:` are also listed, with the prefix removed.
+- Merge commits and commits that change the version in `package.json` (regeneration and version bumps) are always left out.
+- The body is not used in the release notes; use it for detail.
 
 ## Conventions
 
