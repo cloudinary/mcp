@@ -1,6 +1,6 @@
 {
   "name": "@cloudinary/mcp",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "mcpName": "com.cloudinary/mcp",
   "homepage": "https://cloudinary.com/documentation/cloudinary_llm_mcp",
   "author": "Cloudinary",
