@@ -273,6 +273,11 @@ export function unknownArguments(entry: CatalogEntry, args: unknown): string | u
   return `Unknown parameters: ${names.join(", ")}. Valid parameters: ${valid.join(", ") || "none"}`;
 }
 
+// Returns the description of a shortened listed tool.
+export function listedDescription(description: string, describeWith: string): string {
+  return `${description} Full parameters: ${describeWith}.`;
+}
+
 type RegisteredTool = {
   inputSchema?: StandardSchemaWithJSON;
   update: (updates: { description: string; paramsSchema?: StandardSchemaWithJSON }) => void;
@@ -297,7 +302,7 @@ export function shortenListedTools(
     const { description, inputSchema } = definitionOf(entry, quality);
     const full = tool.inputSchema?.["~standard"];
     tool.update({
-      description: `${description} Full parameters: ${describeWith}.`,
+      description: listedDescription(description, describeWith),
       ...(full && inputSchema
         ? {
           paramsSchema: {

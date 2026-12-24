@@ -140,6 +140,19 @@ Each rule below was a deliberate choice. Read the reason before changing one. `T
 | Unknown names are errors; names are case-insensitive and `_` equals `-` | A typo must not silently shrink the tool list, while harmless spelling differences should not fail. |
 | Headers narrow a URL that selects tools; they select only when the URL selects nothing | A URL handed to a user is an outer bound that a client setting cannot widen. |
 
+**Definition quality**
+
+| Decision | Reason |
+|---|---|
+| Levels are named after the image `q_auto` levels; `q_max` is ours | The names are already known to Cloudinary users. A value for "everything" is needed to undo a level set elsewhere. |
+| `q_auto:max` is read as `q_max` and never written | It is an easy guess, but two spellings in the docs would look like two levels. |
+| Calls are checked against the complete schema | A level changes what the model reads, never what a tool accepts. |
+| A shortened tool refuses unknown parameters | A model that does not see every name is more likely to misspell one, and a dropped `overwrite` would overwrite. |
+| Between two presets or modules the fuller level wins | Nobody should lose text because a second component was added. |
+| `op_<tool>.<parameter>` is a setting, not a component | It must not select a tool, or it would replace the default. |
+| A preset and a limit cannot carry a quality | It belongs to the connection, like the format. |
+| The common and always-full parameters are lists in `quality.ts` | The generated schemas have no place to mark them yet. A test checks that every name exists. |
+
 **Presets and flags**
 
 | Decision | Reason |
@@ -221,6 +234,7 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/selection/syntax.test.ts` | Keys, plain words, forgiving names, query as path continuation, levels, formats |
 | `test/selection/policy.test.ts` | `--limit`, `--features`, `--tool` and `--scope` as caps, forced dynamic mode, forbidden modes |
 | `test/selection/dynamic.test.ts` | The dynamic tools at each level, tier executors, inline schemas |
+| `test/selection/quality.test.ts` | `q_` at every step, what each level shows, `describe_tool` with parameters and quality, unknown parameters |
 | `test/selection/format.test.ts` | CSV conversion and the `auto` rule |
 | `test/selection/signUpload.test.ts` | Signature test vectors, serialization, credential resolution |
 | `test/selection/builder-grid.test.ts` | The builder after one click from each preset: verified, stable, short, nothing to drop; known cases |

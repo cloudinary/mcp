@@ -7,9 +7,16 @@ import type { SkillSummary } from "../skills.js";
 import type { SelectionManifest } from "./browser.js";
 import type { ToolCatalog } from "./catalog.js";
 import { ALIASES, DEFAULT_PRESET, MODULES, PRESETS } from "./groups.js";
-import { inputSchemaOf } from "./parameters.js";
-import { summary } from "./quality.js";
-import { DYNAMIC_LEVELS, FEATURE_FLAGS, FORMATS } from "./selection.js";
+import { describeCall } from "./dynamic.js";
+import { definitionOf, listedDescription, summary } from "./quality.js";
+import {
+  DEFAULT_DYNAMIC_LEVEL,
+  DYNAMIC_LEVELS,
+  FEATURE_FLAGS,
+  FORMATS,
+  QUALITIES,
+  type Quality,
+} from "./selection.js";
 
 export function buildManifest(
   catalog: ToolCatalog,
@@ -27,7 +34,11 @@ export function buildManifest(
       subModule,
       tier: entry.tier,
       parameters: catalog.parameterNames(name),
-      schemaChars: JSON.stringify(inputSchemaOf(entry) ?? {}).length,
+      sizes: Object.fromEntries(QUALITIES.map((level) => {
+        const { description, inputSchema } = definitionOf(entry, { level });
+        const text = level === "max" ? description : listedDescription(description, describeCall(DEFAULT_DYNAMIC_LEVEL));
+        return [level, [text.length, JSON.stringify(inputSchema ?? {}).length]];
+      })) as Record<Quality, [number, number]>,
     };
   });
 

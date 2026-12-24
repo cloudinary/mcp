@@ -31,6 +31,7 @@ function plainParams(selection: string): Record<string, string> | undefined {
     else if (item.startsWith("fl_")) {
       for (const flag of item.slice(3).split(".")) add(MODE_FLAGS.test(flag) ? "mode" : "features", flag);
     } else if (item.startsWith("f_")) add("format", item.slice(2));
+    else if (item.startsWith("q_")) add("quality", item.slice(2));
     else if (item.startsWith("t_")) add("preset", item.slice(2));
     else if (item.startsWith("m_")) add("modules", item.slice(2));
     else if (item.startsWith("op_")) add("tools", item.slice(3));

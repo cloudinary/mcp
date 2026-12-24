@@ -90,6 +90,49 @@ describe("buildPath", () => {
     }
   });
 
+  describe("a pasted path keeps every q_", () => {
+    // What each path is written back as; the same path when there is one value.
+    for (const [given, written = given] of [
+      ["/mcp/q_auto"],
+      ["/mcp/q_auto:good", "/mcp/q_auto"],
+      ["/mcp/core/q_auto:max", "/mcp/core"],
+      ["/mcp/core,q_auto:eco", "/mcp/core/q_auto:eco"],
+      ["/mcp/claude,q_auto:low", "/mcp/claude/q_auto:low"],
+      ["/mcp/core/readonly/f_csv/q_auto:best"],
+      ["/mcp/core,q_auto:eco/all,fl_dynamic,q_auto:low", "/mcp/core,q_auto:eco/all,fl_dynamic/q_auto:low"],
+      ["/mcp/core,q_auto:eco/all,fl_dynamic", "/mcp/core,q_auto:eco/all,fl_dynamic"],
+      ["/mcp/core/op_upload-asset,q_auto:eco"],
+      ["/mcp/core/op_upload-asset,q_max/q_auto:eco"],
+      ["/mcp/core/op_search-assets.expression,q_auto:low"],
+      ["/mcp/core/op_search-assets.expression,q_max/q_auto:eco"],
+      ["/mcp/op_search-assets.expression,q_auto:low"],
+      ["/mcp/all,fl_dynamic:3/op_upload-asset,fl_dynamic:3,q_auto:low", undefined],
+    ] as [string, string?][]) {
+      test(given, () => {
+        const built = buildPath(manifest, stateOf(manifest, given));
+        expect(built.verified).toBe(true);
+        expect(resolve(manifest, built.path).quality).toEqual(resolve(manifest, given).quality);
+        if (written !== given || !given.includes(":3")) expect(built.path).toBe(written);
+        expect(buildPath(manifest, stateOf(manifest, built.path)).path).toBe(built.path);
+      });
+    }
+
+    test("random levels, tool by tool", () => {
+      const levels = ["low", "eco", "good", "best", "max"] as const;
+      let seed = 7;
+      const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+      for (let i = 0; i < 60; i++) {
+        const state = stateOf(manifest, ["/mcp", "/mcp/core/video,fl_dynamic", "/mcp/all/-m_analysis", "/mcp/all/readonly"][i % 4]!);
+        state.quality = levels[next(5)]!;
+        state.qualities = Object.fromEntries(Array.from({ length: next(6) }, () => [names[next(names.length)]!, { level: levels[next(5)]! }]));
+        const built = buildPath(manifest, state);
+        expect(built.verified).toBe(true);
+        const r = resolve(manifest, built.path);
+        for (const n of r.tools) expect(r.quality?.[n]?.level ?? "max").toBe(state.qualities[n]?.level ?? state.quality);
+      }
+    }, 30000);
+  });
+
   test("public alone, and absent when off", () => {
     expect(buildPath(manifest, { ...stateOf(manifest, "/mcp/core"), public: true }).path).toBe("/mcp/core/fl_public");
     expect(stateOf(manifest, "/mcp/core").public).toBeUndefined();

@@ -39,6 +39,15 @@ describe("requestForms", () => {
     });
   });
 
+  test("a quality of the whole selection is plain, one of a component is not", () => {
+    expect(requestForms(manifest, "/mcp/core/q_auto:eco")).toEqual({
+      query: "?preset=core&quality=auto:eco",
+      headers: { "cloudinary-preset": "core", "cloudinary-quality": "auto:eco" },
+    });
+    expect(requestForms(manifest, "/mcp/core,q_auto:eco/op_search-assets.expression,q_max")?.query)
+      .toBe("?select=core,q_auto:eco/op_search-assets.expression,q_max");
+  });
+
   test("the full syntax when a component has no plain form", () => {
     expect(requestForms(manifest, "/mcp/core/video,fl_dynamic")).toEqual({
       query: "?select=core/video,fl_dynamic",

@@ -3,9 +3,19 @@
  */
 
 import { resolve, type SelectionManifest } from "./browser.js";
-import { DEFAULT_INLINE_SCHEMAS, type DynamicLevel, type Format, type InlineSchemas } from "./selection.js";
+import {
+  DEFAULT_INLINE_SCHEMAS,
+  type DynamicLevel,
+  type Format,
+  type InlineSchemas,
+  type Quality,
+  qualityValue,
+  type SharedQuality,
+  sharedQuality,
+  type ToolQuality,
+} from "./selection.js";
 
-export type BuilderState = {
+export type BuilderState = SharedQuality & {
   // Tools served as named tools, before the filters below.
   listed: Set<string>;
   // Tools served through the dynamic tools, before the filters below.
@@ -97,6 +107,14 @@ export function isBlocked(manifest: SelectionManifest, state: BuilderState, name
   return (state.readonly && tier !== "read") || (state.noDestructive && tier === "destructive");
 }
 
+const QUALITY_TEXT: Record<Quality, string> = {
+  max: "complete",
+  best: "every parameter, with the first sentence of its text",
+  good: "every parameter, with a sentence only where the model writes free text",
+  eco: "mandatory and common parameters",
+  low: "name and summary",
+};
+
 // Trailing components that apply to the whole selection.
 function globals(state: BuilderState): Component[] {
   const g: Component[] = [];
@@ -110,6 +128,7 @@ function globals(state: BuilderState): Component[] {
   ].filter((f): f is string[] => f !== null);
   if (flags.length > 0) g.push({ text: "fl_" + flags.map((f) => f[0]).join("."), kind: "option", say: flags.map((f) => f[1]).join(" ") });
   if (state.format !== "json") g.push({ text: "f_" + state.format, kind: "option", say: state.format === "csv" ? "List results are returned as CSV." : "List results are returned as CSV when that is smaller." });
+  if (state.quality && state.quality !== "max") g.push({ text: "q_" + qualityValue(state.quality), kind: "option", say: `Tool definitions: ${QUALITY_TEXT[state.quality]}.` });
   return g;
 }
 
@@ -144,12 +163,51 @@ function cover(cx: Context, want: Set<string>, have: Set<string>, suffix: string
   return out;
 }
 
-// True when a path serves exactly the wanted tools, level and format.
+// The levels of some tools as text that can be compared.
+const levelsText = (tools: string[], qualityOf: (name: string) => ToolQuality | undefined) =>
+  JSON.stringify(tools.map((name) => {
+    const { level, parameters = {} } = qualityOf(name) ?? { level: "max" };
+    return [level, Object.entries(parameters).sort()];
+  }));
+
+const wantedQuality = (state: BuilderState, name: string): ToolQuality =>
+  state.qualities?.[name] ?? { level: state.quality ?? "max" };
+
+// Adds the levels of the state to components that serve the wanted tools.
+function withLevels(manifest: SelectionManifest, comps: Component[], globalCount: number, wantL: Set<string>, wantD: Set<string>, state: BuilderState, dyn: string): Component[] {
+  if (!state.qualities) return comps;
+  const wanted = (name: string) => wantedQuality(state, name).level;
+  const whole = state.quality ?? "max";
+  const out = comps.slice(0, comps.length - globalCount).map((c) => {
+    if (c.kind === "filter") return c;
+    const r = resolve(manifest, "/mcp/" + c.text);
+    const mine = [...r.named.filter((n) => wantL.has(n)), ...r.dynamic.filter((n) => wantD.has(n))];
+    const level = sharedQuality(mine, Object.fromEntries(mine.map((n) => [n, { level: wanted(n) }]))).quality ?? "max";
+    return mine.length === 0 || level === whole ? c
+      : { ...c, text: `${c.text},q_${qualityValue(level)}`, say: `${c.say} Definitions: ${QUALITY_TEXT[level]}.` };
+  });
+  const rest = comps.slice(comps.length - globalCount);
+  let served;
+  try { served = resolve(manifest, pathOf([...out, ...rest])).quality; } catch { return comps; }
+  // Tools and parameters that differ from the component that serves them.
+  for (const [names, suffix, kind] of [[wantL, "", "listed"], [wantD, "," + dyn, "demand"]] as const) {
+    for (const n of names) {
+      const { level, parameters = {} } = wantedQuality(state, n);
+      if ((served?.[n]?.level ?? "max") !== level) out.push({ text: `op_${n}${suffix},q_${qualityValue(level)}`, kind, tools: [n], say: `The tool ${n}: ${QUALITY_TEXT[level]}.` });
+      for (const [p, q] of Object.entries(parameters)) out.push({ text: `op_${n}.${p},q_${qualityValue(q)}`, kind: "option", say: `The parameter ${p} of ${n} is shown at ${qualityValue(q)}.` });
+    }
+  }
+  return [...out, ...rest];
+}
+
+// True when a path serves exactly the wanted tools, level, format and definitions.
 function serves(manifest: SelectionManifest, path: string, wantL: Set<string>, wantD: Set<string>, state: BuilderState): boolean {
   let r;
   try { r = resolve(manifest, path); } catch { return false; }
   return sameSet(new Set(r.named), wantL) && sameSet(new Set(r.dynamic), wantD)
-    && (wantD.size === 0 || r.level === state.level) && r.format === state.format;
+    && (wantD.size === 0 || r.level === state.level) && r.format === state.format
+    && ((!r.quality && !state.quality && !state.qualities)
+      || levelsText(r.tools, (n) => r.quality?.[n]) === levelsText(r.tools, (n) => wantedQuality(state, n)));
 }
 
 // Writes the shortest selection found for the state and checks it against the parser.
@@ -165,15 +223,21 @@ export function buildPath(manifest: SelectionManifest, state: BuilderState): Bui
     ({ path: pathOf(comps), comps, wantL, wantD, verified, ...(isDefault ? { isDefault } : {}) });
   if (wantL.size + wantD.size === 0) return { ...done([], false), empty: true };
 
+  const dyn = "fl_dynamic" + (state.level === 2 ? "" : ":" + state.level);
+  const leveled = (comps: Component[]) => withLevels(manifest, comps, g.length, wantL, wantD, state, dyn);
+  const candidates: Component[][] = [];
+
   // One preset, or nothing at all.
   const preferred = state.preset && presetNames.includes(state.preset) ? [state.preset] : [];
   for (const p of ["", ...preferred, ...presetNames]) {
     const set = p ? presetSets[p]! : undefined;
     const comps: Component[] = [...(set ? [{ text: p, kind: (set.dynamic.size ? "demand" : "listed") as ComponentKind, tools: [...set.named, ...set.dynamic], say: `The ${p} preset.` }] : []), ...g];
-    if (serves(manifest, pathOf(comps), wantL, wantD, state)) return done(comps, true, p === "");
+    const path = leveled(comps);
+    if (!serves(manifest, pathOf(path), wantL, wantD, state)) continue;
+    // With tools at levels of their own, another selection may be shorter.
+    if (!path.some((c) => /^op_[^.]*$/.test(c.text))) return done(path, true, path.length === 0);
+    candidates.push(path);
   }
-
-  const dyn = "fl_dynamic" + (state.level === 2 ? "" : ":" + state.level);
 
   // Whole modules, sub-modules or tools that hold the given tools and nothing outside "allowed".
   const units = (tools: Set<string>, allowed: Set<string>): { text: string; say: string }[] => {
@@ -208,7 +272,6 @@ export function buildPath(manifest: SelectionManifest, state: BuilderState): Bui
     ...listedOnly.map((p) => [base(p, true)]),
     ...listedOnly.filter((p) => p !== "all" && presetNames.includes("all")).map((p) => [base(p, false), base("all", true)]),
   ];
-  const candidates: Component[][] = [];
   for (const start of bases) {
     const comps = start.map((c) => ({ ...c }));
     let served = { named: new Set<string>(), dynamic: new Set<string>() };
@@ -235,7 +298,7 @@ export function buildPath(manifest: SelectionManifest, state: BuilderState): Bui
     // Cut what is served but should be off.
     const extra = new Set([...served.named, ...served.dynamic].filter((n) => off.has(n) && !free.has(n)));
     comps.push(...units(extra, off).map((c) => ({ text: "-" + c.text, kind: "filter" as ComponentKind, say: `Removes ${c.say}.` })));
-    candidates.push([...comps, ...g]);
+    candidates.push(leveled([...comps, ...g]));
   }
   // Drops components that change nothing.
   const prune = (comps: Component[]): Component[] => {
@@ -251,18 +314,18 @@ export function buildPath(manifest: SelectionManifest, state: BuilderState): Bui
   };
   // Fewest names wins, then the shorter text.
   const ranked = (list: Component[][]) => list
-    .map((c) => ({ c, text: pathOf(c), names: pathOf(c).slice(5).split(/[/,]/).filter((w) => w && !/^(fl|f)_/.test(w)).length }))
+    .map((c) => ({ c, text: pathOf(c), names: pathOf(c).slice(5).split(/[/,]/).filter((w) => w && !/^(fl|f|q)_/.test(w)).length }))
     .sort((x, y) => x.names - y.names || x.text.length - y.text.length)
     .map((x) => x.c);
   const found = ranked(ranked(candidates.filter((c) => serves(manifest, pathOf(c), wantL, wantD, state))).slice(0, 3).map(prune))[0];
   if (found) return done(found, true);
 
   // Tool by tool: always exact.
-  const comps: Component[] = [
+  const comps = leveled([
     ...[...wantL].map((n) => ({ text: "op_" + n, kind: "listed" as ComponentKind, tools: [n], say: `The tool ${n}, listed.` })),
     ...[...wantD].map((n) => ({ text: "op_" + n + "," + dyn, kind: "demand" as ComponentKind, tools: [n], say: `The tool ${n}, on demand.` })),
-    ...g.filter((c) => c.kind === "option"),
-  ];
+    ...g,
+  ]);
   return done(comps, serves(manifest, pathOf(comps), wantL, wantD, state));
 }
 
@@ -279,8 +342,8 @@ export function stateOf(manifest: SelectionManifest, path: string): BuilderState
   const bare = parts.filter((c) => !isReadonly(c) && !isNoDestructive(c)).join("/") + (query ? "?" + query : "");
   const r = resolve(manifest, bare);
   // The one preset named by the path, when it is the whole selection.
-  const selecting = bare.split("?")[0]!.split("/").slice(2).filter((c) => c && !/^(fl|f)_/i.test(c));
-  const word = selecting.length === 1 && !query ? selecting[0]!.toLowerCase().replace(/^t_/, "") : "";
+  const selecting = bare.split("?")[0]!.split("/").slice(2).filter((c) => c && !/^((fl|f|q)_|op_[^,]*\.)/i.test(c));
+  const word = selecting.length === 1 && !query ? selecting[0]!.toLowerCase().replace(/^t_|,q_.*$/g, "") : "";
   const preset = contextOf(manifest).presetNames.includes(word) ? word : undefined;
   return {
     ...(preset ? { preset } : {}),
@@ -293,5 +356,6 @@ export function stateOf(manifest: SelectionManifest, path: string): BuilderState
     inline: r.inlineSchemas === DEFAULT_INLINE_SCHEMAS || (r.inlineSchemas ?? false),
     outs: r.features.includes("output_schemas"),
     ...(r.public ? { public: true } : {}),
+    ...sharedQuality(r.tools, r.quality),
   };
 }

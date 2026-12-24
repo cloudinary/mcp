@@ -4,10 +4,16 @@
  */
 
 import { Catalog, type Tier, type ToolInfo } from "./catalog-core.js";
-import { type ResolvedSelection, Selection } from "./selection.js";
+import { type Quality, type ResolvedSelection, Selection } from "./selection.js";
 
 export { SelectionError, type SelectionErrorCode } from "./errors.js";
-export type { ResolvedSelection } from "./selection.js";
+export {
+  DEFAULT_INLINE_SCHEMAS,
+  QUALITIES,
+  type Quality,
+  qualityValue,
+  type ResolvedSelection,
+} from "./selection.js";
 export {
   type BuilderState,
   type BuiltPath,
@@ -41,8 +47,8 @@ export type ManifestTool = {
   subModule: string;
   tier: Tier;
   parameters: string[];
-  // Length of the input schema as JSON.
-  schemaChars: number;
+  // Length of the description and of the input schema as JSON, at each level.
+  sizes: Record<Quality, [description: number, inputSchema: number]>;
 };
 
 export type SelectionManifest = {

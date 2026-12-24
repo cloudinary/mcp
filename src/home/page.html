@@ -535,9 +535,11 @@
     <section>
       <h2>Options</h2>
       <div class="opts">
+        <div class="optrow"><span>Tool definitions</span><span class="tri" id="quality" role="group" aria-label="Tool definitions" aria-describedby="qualitynote"></span></div>
+        <div class="note" id="qualitynote" aria-live="polite"></div>
         <div class="optrow"><span>On demand entry points</span><span class="tri" id="level" role="group" aria-label="On demand entry points"><button class="o" data-level="2">By risk</button><button class="o" data-level="3">3 tools</button><button class="o" data-level="1">1 tool</button></span></div>
         <div class="optrow"><span>List results as</span><span class="tri" id="format" role="group" aria-label="List results as"><button class="o" data-format="json">JSON</button><button class="o" data-format="auto">Smaller</button><button class="o" data-format="csv">CSV</button></span></div>
-        <label class="switch"><input type="checkbox" id="inline">Search results include input schemas</label>
+        <div class="optrow"><span>Input schemas in search results</span><span class="tri" id="inline" role="group" aria-label="Search results that include an input schema"></span></div>
         <label class="switch"><input type="checkbox" id="outs">Listed tools declare output schemas</label>
         <label class="switch" id="publicrow" hidden><input type="checkbox" id="public">List tools without sign-in</label>
       </div>

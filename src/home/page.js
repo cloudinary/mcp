@@ -2,7 +2,7 @@
  * The home page: choose tools, see their cost, and add the server to a client.
  */
 
-import { buildPath, clients as installClients, pathOf, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
+import { buildPath, clients as installClients, DEFAULT_INLINE_SCHEMAS, pathOf, QUALITIES, qualityValue, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
 
 const manifest = JSON.parse(document.getElementById("home-manifest").textContent);
 const config = JSON.parse(document.getElementById("home-config").textContent);
@@ -181,13 +181,22 @@ const presetSets = Object.fromEntries(presetNames.map((p) => {
 const state = {
   st: new Map(),            // tool -> "L" listed | "D" on demand | "O" off
   readonly: false, noDestructive: false,
-  level: 2, format: "json", inline: false, outs: false, public: false,
+  level: 2, format: "json", quality: "max", qualities: {}, inline: false, outs: false, public: false,
   server: config.surface === "local" ? "local" : "hosted",
   origin: inApp ? "" : location.origin,
   auth: "oauth", custom: false, launch: "flags", run: "stdio",
   detail: null, fullDesc: false, loaded: false, schemaTab: "input", schemaRaw: false,
   open: new Set(), q: "", editing: false, error: "", client: "cursor", hover: null,
 };
+
+const QUALITY_NOTES = {
+  max: "Complete tool definitions.",
+  best: "Every parameter, with the first sentence of its text.",
+  good: "Every parameter, with a sentence only where the model writes free text.",
+  eco: "Mandatory and common parameters. The other names are listed, and the model can ask for them.",
+  low: "Only the name and summary of each tool.",
+};
+const qualityLabel = (q) => "q_" + qualityValue(q);
 
 const CLAUDE_CHARS_PER_TOKEN = 2.75, GPT_CHARS_PER_TOKEN = 4.4;
 
@@ -246,7 +255,7 @@ async function loadLive() {
 function load(path) {
   const r = stateOf(manifest, path);
   for (const n of allNames) state.st.set(n, r.listed.has(n) ? "L" : r.demand.has(n) ? "D" : "O");
-  Object.assign(state, { preset: r.preset, readonly: r.readonly, noDestructive: r.noDestructive, level: r.level, format: r.format, inline: r.inline, outs: r.outs, public: !!r.public });
+  Object.assign(state, { preset: r.preset, readonly: r.readonly, noDestructive: r.noDestructive, level: r.level, format: r.format, quality: r.quality ?? "max", qualities: r.qualities ?? {}, inline: r.inline, outs: r.outs, public: !!r.public });
 }
 
 const blocked = (t) => (state.readonly && t.tier !== "read") || (state.noDestructive && t.tier === "destructive");
@@ -260,12 +269,15 @@ const build = () => buildPath(manifest, {
   listed: new Set(allNames.filter((n) => state.st.get(n) === "L")),
   demand: new Set(allNames.filter((n) => state.st.get(n) === "D")),
   readonly: state.readonly, noDestructive: state.noDestructive,
-  level: state.level, format: state.format, inline: state.inline, outs: state.outs, public: state.public && state.server === "hosted",
+  level: state.level, format: state.format, quality: state.quality, qualities: state.qualities, inline: state.inline, outs: state.outs, public: state.public && state.server === "hosted",
   preset: state.preset,
 });
 
-function metaTools(wantD) {
-  if (wantD.size === 0) return [];
+// The level a tool's definition is served at.
+const levelOf = (name) => state.qualities[name]?.level ?? state.quality;
+
+function metaTools(wantL, wantD) {
+  if (wantD.size === 0) return [...wantL].some((n) => levelOf(n) !== "max" || state.qualities[n]?.parameters) ? ["describe_tool"] : [];
   if (state.level === 1) return ["cloudinary"];
   if (state.level === 3) return ["search_tools", "describe_tool", "execute"];
   const tiers = new Set([...wantD].map((n) => byName.get(n).tier));
@@ -352,7 +364,9 @@ function render() {
   const mini = (key, cur) => `<span class="mini" role="group">${STATES.map(([v, text, c]) =>
     `<button data-set="${key}" data-v="${v}" aria-pressed="${cur === v}" aria-label="${text}" title="${text}"><i class="dot ${c}"></i></button>`).join("")}</span>`;
   const common = (names) => { const s = new Set(names.map(eff)); return s.size === 1 ? [...s][0] : ""; };
-  const toolChars = (n) => live ? live.defs.get(n)?.chars ?? 0 : byName.get(n).schemaChars;
+  const sizeOf = (n, level) => byName.get(n).sizes[level][0] + byName.get(n).sizes[level][1];
+  const fullChars = (n) => live ? live.defs.get(n)?.chars ?? 0 : sizeOf(n, "max");
+  const toolChars = (n) => fullChars(n) - sizeOf(n, "max") + sizeOf(n, levelOf(n));
   const charsIn = (names) => names.reduce((total, n) => total + toolChars(n), 0);
   const short = (n) => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(Math.round(n));
   const claude = (names) => "~" + short(charsIn(names) / CLAUDE_CHARS_PER_TOKEN);
@@ -421,7 +435,7 @@ function render() {
     ].filter(Boolean) : [[dt.tier, dt.tier, TIER_LABEL[dt.tier], ""]];
     const share = e === "L" ? (c / (charsIn([...b.wantL]) || 1) * 100).toFixed(1) : "0";
     const tab = state.schemaTab === "output" ? "output" : "input", shown = tab === "input" ? d?.tool.inputSchema : d?.tool.outputSchema;
-    const key = JSON.stringify([dt.name, e, blocked(dt), state.fullDesc, tab, state.schemaRaw, !!d, appDefs.has(dt.name), at, visibleTools.length, share]);
+    const key = JSON.stringify([dt.name, e, blocked(dt), state.fullDesc, tab, state.schemaRaw, !!d, levelOf(dt.name), appDefs.has(dt.name), at, visibleTools.length, share]);
     if ($("detail").dataset.key !== key) {
       // The same schema keeps its expanded fields and its scroll position when the drawer is redrawn.
       const view = JSON.stringify([dt.name, tab, state.schemaRaw]), same = $("detail").dataset.view === view;
@@ -440,6 +454,7 @@ function render() {
           <div class="size"><b>${fmt(c)}</b><span>characters</span></div>
           <div class="size"><b>${share}%</b><span>of the listed tools</span></div>
         </div>
+        ${levelOf(dt.name) === "max" ? "" : `<p class="note">The model sees this tool at <b>${qualityLabel(levelOf(dt.name))}</b>: ${QUALITY_NOTES[levelOf(dt.name)]} Below is the full definition.</p>`}
         <h3>Description</h3><div class="desc md ${long && !state.fullDesc ? "clamp" : ""}">${md(text)}</div>
         ${long ? `<button class="all" id="alldesc">${state.fullDesc ? "Show less" : "Show full description"}</button>` : ""}
         <div class="stabs" role="tablist">
@@ -471,38 +486,39 @@ function render() {
   });
 
   // Context cost
-  const meta = metaTools(b.wantD);
+  const meta = metaTools(b.wantL, b.wantD);
   const dynKey = state.level + (state.inline ? "i" : "");
   const listed = [...b.wantL];
   const sum = (names, of) => names.reduce((total, n) => total + of(n), 0);
   const charsOf = toolChars;
-  const metaChars = live ? sum(meta, (n) => live.dynamic[dynKey]?.[n] ?? 0) : 0;
+  const metaChars = live ? sum(meta, (n) => live.dynamic[dynKey]?.[n] ?? live.dynamic["2"]?.[n] ?? 0) : 0;
   const outChars = live && state.outs ? sum(listed, (n) => live.defs.get(n)?.out ?? 0) : 0;
   const defChars = sum(listed, charsOf);
   const chars = defChars + metaChars + outChars;
-  const total = sum(allNames, charsOf);
+  const total = sum(allNames, fullChars);
   const both = (c) => `~${fmt(tokens(c / CLAUDE_CHARS_PER_TOKEN))} tokens in Claude and ~${fmt(tokens(c / GPT_CHARS_PER_TOKEN))} in ChatGPT`;
   $("costclaude").textContent = "~" + fmt(tokens(chars / CLAUDE_CHARS_PER_TOKEN));
   $("costgpt").textContent = "~" + fmt(tokens(chars / GPT_CHARS_PER_TOKEN));
   const whole = Math.max(total, chars) || 1;
   const parts = Object.keys(manifest.modules).map((m) => [title(m), HUES[m] ?? "var(--brand)", sum(listed.filter((n) => byName.get(n).module === m), charsOf)]);
-  if (metaChars) parts.push(["On demand tools", "var(--demand-line)", metaChars]);
+  if (metaChars) parts.push([b.wantD.size ? "On demand tools" : "describe_tool", "var(--demand-line)", metaChars]);
   if (outChars) parts.push(["Output schemas", "var(--text-3)", outChars]);
   $("meter").innerHTML = parts.filter(([, , c]) => c).map(([name, hue, c]) => `<i style="width:${c / whole * 100}%;background:${hue}" title="${name}: ~${fmt(tokens(c / CLAUDE_CHARS_PER_TOKEN))} tokens in Claude"></i>`).join("");
   $("mlegend").innerHTML = parts.filter(([, , c]) => c).map(([name, hue, c]) => `<span><i style="background:${hue}"></i>${name} ~${short(c / CLAUDE_CHARS_PER_TOKEN)}</span>`).join("");
   if (live) {
-    const desc = sum(listed, (n) => live.defs.get(n)?.desc ?? 0), input = sum(listed, (n) => live.defs.get(n)?.input ?? 0);
+    const partOf = (n, key, i) => (live.defs.get(n)?.[key] ?? 0) - byName.get(n).sizes.max[i] + byName.get(n).sizes[levelOf(n)][i];
+    const desc = sum(listed, (n) => partOf(n, "desc", 0)), input = sum(listed, (n) => partOf(n, "input", 1));
     $("split").innerHTML = `<span>Descriptions</span><b>${fmt(desc)}</b><span>Input schemas</span><b>${fmt(input)}</b>
       ${state.outs ? `<span>Output schemas</span><b>${fmt(outChars)}</b>` : ""}
       <span>Names and annotations</span><b>${fmt(defChars - desc - input)}</b>
-      ${meta.length ? `<span>On demand tools (${meta.length})</span><b>${fmt(metaChars)}</b>` : ""}
+      ${meta.length ? `<span>${b.wantD.size ? `On demand tools (${meta.length})` : "describe_tool"}</span><b>${fmt(metaChars)}</b>` : ""}
       <span>Characters in the list</span><b>${fmt(chars)}</b>`;
     $("costnote").textContent = `Sizes are from ${state.origin}. Tokens are characters divided by ${CLAUDE_CHARS_PER_TOKEN} for Claude and ${GPT_CHARS_PER_TOKEN} for ChatGPT. Listing all ${tools.length} tools takes ${both(total)}. For one tool's estimate, click its name in the list.`
       + (state.outs ? ` Output schemas are ${both(outChars)} of this. Some clients do not pass them to the model.` : "");
   } else {
     $("split").innerHTML = "";
-    $("costnote").textContent = inApp ? "Counted from input schemas only, so the real cost is higher."
-      : state.loaded ? `Server not reachable at ${state.origin}. Counted from input schemas only, so the real cost is higher.` : `Loading tool definitions from ${state.origin}.`;
+    $("costnote").textContent = inApp ? "Counted from descriptions and input schemas only, so the real cost is higher."
+      : state.loaded ? `Server not reachable at ${state.origin}. Counted from descriptions and input schemas only, so the real cost is higher.` : `Loading tool definitions from ${state.origin}.`;
   }
 
   // What the model sees
@@ -511,7 +527,7 @@ function render() {
       <div class="l"><b>${b.wantL.size + meta.length}</b><span>in its tool list</span></div>
       <div class="d"><b>${b.wantD.size}</b><span>found by search</span></div>
       <div class="o"><b>${off}</b><span>not available</span></div></div>
-    ${meta.length ? `<div class="metas">Searches with ${meta.map((n) => `<span class="mt">${n}</span>`).join("")}</div>` : ""}
+    ${meta.length ? `<div class="metas">${b.wantD.size ? "Searches with" : "Reads full definitions with"} ${meta.map((n) => `<span class="mt">${n}</span>`).join("")}</div>` : ""}
     <div class="waffle">${Object.entries(manifest.modules).map(([m, subs]) => `<div class="wrow"><span class="wname" title="${title(m)}">${title(m)}</span><span class="wcells">${Object.values(subs).flat().map((n) =>
       `<button class="wc ${eff(n)}" style="--hue:${HUES[m] ?? "var(--brand)"}" data-detail="${n}" data-m="${m}" aria-label="${n}: ${stateName[eff(n)]}"></button>`).join("")}</span></div>`).join("")}</div>
     <div class="wkey"><span><i class="wc L"></i>Listed</span><span><i class="wc D"></i>On demand</span><span><i class="wc O"></i>Off</span><span style="margin-left:auto">Each square is a tool</span></div>`;
@@ -612,8 +628,18 @@ function render() {
   $("catalog").querySelectorAll("[data-detail]").forEach((el) => el.onclick = () => { state.detail = el.dataset.detail; state.fullDesc = false; render(); });
 
   $("readonly").checked = state.readonly; $("nodestr").checked = state.noDestructive; $("nodestr").disabled = state.readonly;
-  $("inline").checked = state.inline; $("outs").checked = state.outs;
-  $("public").checked = state.public; $("publicrow").hidden = state.server !== "hosted"; $("inline").disabled = b.wantD.size === 0;
+  $("outs").checked = state.outs;
+  const own = [...b.wantL, ...b.wantD].filter((n) => state.qualities[n]);
+  $("quality").innerHTML = [...QUALITIES].reverse().map((q) => `<button class="o" data-quality="${q}" aria-pressed="${state.quality === q}">${q[0].toUpperCase() + q.slice(1)}</button>`).join("");
+  $("qualitynote").textContent = QUALITY_NOTES[state.quality]
+    + (own.length ? ` ${own.length === 1 ? `${own[0]} has` : `${own.length} tools have`} a level of ${own.length === 1 ? "its" : "their"} own in this URL. Picking a level here replaces ${own.length === 1 ? "it" : "them"}.` : "");
+  document.querySelectorAll("[data-quality]").forEach((el) => el.onclick = () => { state.quality = el.dataset.quality; state.qualities = {}; render(); document.querySelector(`[data-quality="${state.quality}"]`).focus(); });
+  // The usual numbers, and the one a pasted URL asks for.
+  const inline = state.inline === true ? DEFAULT_INLINE_SCHEMAS : state.inline;
+  const counts = [...new Set([1, DEFAULT_INLINE_SCHEMAS, ...(typeof inline === "number" ? [inline] : [])])].sort((x, y) => x - y);
+  $("inline").innerHTML = [false, ...counts, "all"].map((v) => `<button class="o" data-inline="${v}" aria-pressed="${inline === v}" ${b.wantD.size === 0 ? "disabled" : ""}>${v === false ? "None" : v === "all" ? "All" : v}</button>`).join("");
+  document.querySelectorAll("[data-inline]").forEach((el) => el.onclick = () => { const v = el.dataset.inline; state.inline = v === "false" ? false : v === "all" ? v : +v; render(); document.querySelector(`[data-inline="${v}"]`).focus(); });
+  $("public").checked = state.public; $("publicrow").hidden = state.server !== "hosted";
   document.querySelectorAll("[data-level]").forEach((el) => { el.setAttribute("aria-pressed", String(+el.dataset.level === state.level)); el.disabled = b.wantD.size === 0; });
   document.querySelectorAll("[data-format]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.format === state.format)));
 }
@@ -633,7 +659,6 @@ document.querySelectorAll("[data-format]").forEach((el) => el.onclick = () => { 
 $("roicon").innerHTML = icon("read"); $("ndicon").innerHTML = icon("nodestr");
 $("connectrail").onclick = () => $("install").scrollIntoView({ behavior: "smooth" });
 document.querySelectorAll("[data-auth]").forEach((el) => el.onclick = () => { state.auth = el.dataset.auth; render(); });
-$("inline").onchange = (e) => { state.inline = e.target.checked; render(); };
 $("outs").onchange = (e) => { state.outs = e.target.checked; render(); };
 $("public").onchange = (e) => { state.public = e.target.checked; render(); };
 
@@ -665,6 +690,7 @@ function applyConfig(c) {
     readonly: false, noDestructive: false,
     level: [1, 2, 3].includes(c.level) ? c.level : 2,
     format: ["json", "csv", "auto"].includes(c.format) ? c.format : "json",
+    quality: c.quality ?? "max", qualities: c.qualities ?? {},
     inline: c.inlineSchemas ?? false, outs: features.includes("output_schemas"), public: false,
   });
   syncCustom();

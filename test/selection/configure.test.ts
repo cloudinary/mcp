@@ -104,6 +104,15 @@ describe("result", () => {
     expect(text).toContain("cannot be changed from the chat");
   });
 
+  test("shortened definitions are named with their exceptions", () => {
+    const req = new Request("http://localhost/mcp/core/op_upload-asset,q_max/op_search-assets.fields,q_max/q_auto:eco");
+    const config = mcpConfigOf(req, resolveSelection(req));
+    expect(config.quality).toBe("eco");
+    expect((configureResult(config).content[0] as { text: string }).text)
+      .toContain("Tool definitions: quality auto:eco, except upload-asset max, search-assets.fields max.");
+    expect((configureResult(base).content[0] as { text: string }).text).not.toContain("Tool definitions:");
+  });
+
   test("a server with a URL links to its configuration page, stdio does not", () => {
     const text = (c: McpConfig) => (configureResult(c).content[0] as { text: string }).text;
     const base = { surface: "local", listed: [], onDemand: [], level: 2, format: "json", features: [] } as const;

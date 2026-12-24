@@ -9,6 +9,7 @@ The server has well over a hundred tools. Loading all of them into a model's con
 - [The selection syntax](#the-selection-syntax)
 - [Excluding tools](#excluding-tools)
 - [Dynamic mode](#dynamic-mode)
+- [Definition quality](#definition-quality)
 - [Output schemas](#output-schemas)
 - [Output format](#output-format)
 - [Query parameters](#query-parameters)
@@ -34,6 +35,7 @@ The server has well over a hundred tools. Loading all of them into a model's con
 | No destructive tools (delete, overwrite, upload) | `/mcp/core/-destructive` |
 | Everything except one module | `/mcp/all/-m_analysis` |
 | Everything, through a few search-and-execute tools | `/mcp/all/fl_dynamic` |
+| Shorter tool definitions, fewer tokens | `/mcp/core/q_auto` |
 | Lists returned as CSV when that is smaller | `/mcp/core/f_auto` |
 
 Start the HTTP server with `npx @cloudinary/mcp serve` (port 2718 by default) and point your client at one of these URLs, for example `http://localhost:2718/mcp/core/video`.
@@ -136,6 +138,8 @@ A selection is a list of **components** separated by `/`. Each component is a li
 | `-<item>` | The same as `x_<item>` | `-destructive`, `-m_video` |
 | `fl_<flag>` | A flag; join several with `.` | `fl_dynamic`, `fl_dynamic:1.inline_schemas` |
 | `f_<format>` | Output format of list results | `f_csv`, `f_auto` |
+| `q_<quality>` | How much of each tool definition is served | `q_auto`, `q_auto:eco`, `q_max` |
+| `op_<tool>.<parameter>` | One parameter, only together with a `q_` | `op_search-assets.expression,q_max` |
 
 The keyed forms (`t_`, `m_`) and the plain words select the same thing. Use the keys when you want to be explicit.
 
@@ -145,7 +149,7 @@ The keyed forms (`t_`, `m_`) and the plain words select the same thing. Use the 
 - **One selecting item per component.** A component holds at most one preset, module or tool. `/mcp/core,video` is an error; write `/mcp/core/video`.
 - **Names are forgiving.** Matching ignores case and treats `_` and `-` as the same: `Asset_Management`, `asset-management` and `ASSET-MANAGEMENT` are one preset, and `op_upload_asset` is `upload-asset`.
 - **Unknown names are errors.** A typo returns HTTP 400 with the list of valid names, not a silently smaller tool list.
-- **No selection means `default`.** Excludes, flags and formats alone do not replace the default: `/mcp/readonly` is the read-only part of `default`.
+- **No selection means `default`.** Excludes, flags, formats and qualities alone do not replace the default: `/mcp/readonly` is the read-only part of `default`.
 - **Listed wins.** A tool that one component lists and another serves dynamically is listed: `/mcp/default/video` lists `core` and `video`, and leaves the rest to the dynamic tools.
 
 ## Excluding tools
@@ -205,6 +209,7 @@ If the flag is given more than once, the last level wins.
    ] }
    ```
 
+   `quality` (`max`, `auto:best`, `auto:good`, `auto:eco`) sets how much is returned for that entry of that call. Without it, `parameters` are returned in full, a dynamic tool at its own [level](#definition-quality), and a listed tool in full, or at `eco` when it is listed at `low`.
 3. The executor with `name` and `arguments`.
 
 The server's instructions tell the model to follow these steps.
@@ -231,7 +236,7 @@ With `inline_schemas`, the best results of a search that has terms include their
 | `fl_inline_schemas:3` | The first 3; any whole number from 1 |
 | `fl_inline_schemas:all` | Every result |
 
-Use `all` with specific search terms: a vague search over every tool can return about 100,000 tokens of schemas. If the flag is given more than once, the last one wins.
+The schemas follow the tool's [quality](#definition-quality). Use `all` with specific search terms or with `q_auto:eco`: a vague search over every tool can return about 100,000 tokens of full schemas. If the flag is given more than once, the last one wins.
 
 ### Flags
 
@@ -243,6 +248,43 @@ Use `all` with specific search terms: a vague search over every tool can return 
 | `code` | Reserved. Not available in this server; requesting it is an error. |
 | `public` | For a deployment that requires sign-in: the tool list is served without it, and calling a tool still needs it. No effect on `start` and `serve`. |
 | `insiders` | Accepted, reserved for deployments that embed this server. No effect here. |
+
+## Definition quality
+
+Most of what a tool list costs is parameter descriptions. `q_` sets how much of each tool definition the model gets:
+
+| Item | The model gets | `core`, about |
+|---|---|---|
+| `q_max`, or no `q_` | The complete definition | 56,000 tokens |
+| `q_auto:best` | Every parameter, with the first sentence of its text | 32,000 |
+| `q_auto` or `q_auto:good` | Every parameter, with a sentence only where the model writes free text | 22,000 |
+| `q_auto:eco` | Mandatory and common parameters, and the names of the others | 11,000 |
+| `q_auto:low` | Name and summary | 5,000 |
+
+The names follow [`q_auto` for images](https://cloudinary.com/documentation/image_optimization#automatic_quality_selection_q_auto), but here `q_` shortens tool definitions only; it does not change any image or video. `q_max` exists only here.
+
+`q_auto` never changes what a tool can do. Calls are checked against the complete definition, so a parameter the model was not shown still works. The model reads the rest with [`describe_tool`](#how-a-model-uses-it), which is listed whenever a listed tool is shortened. A shortened tool refuses a parameter it does not have and answers with the valid names. A client that sends only the parameters it was shown needs `q_auto` or a higher level for listed tools.
+
+### Where it applies
+
+| Selection | Result |
+|---|---|
+| `/mcp/core/q_auto` | Every tool of the connection at `good` |
+| `/mcp/q_auto:eco` | The default, listed and dynamic tools, at `eco` |
+| `/mcp/core,q_auto:eco/all,fl_dynamic` | Only `core` is shortened |
+| `/mcp/core/op_upload-asset,q_max/q_auto:eco` | `core` at `eco`, with `upload-asset` in full |
+| `/mcp/core/op_search-assets.expression,q_max/q_auto` | One parameter in full |
+| `/mcp/core/op_upload-asset.eager,q_auto:low` | One parameter hidden |
+
+The most specific level wins: a parameter, then `op_<tool>` with its own `q_`, then a preset or module, then a `q_` in a component of its own.
+
+- A tool that two presets or modules serve gets the fuller of their levels; a component without `q_` counts as the level of the whole selection. A tool that is both listed and dynamic gets the level of the component that lists it.
+- Otherwise the last value wins, and a header wins over the URL at the same step only: `cloudinary-quality: max` undoes `/mcp/core/q_auto:eco`, but not `/mcp/core,q_auto:eco`.
+- `op_<tool>.<parameter>` needs a `q_` and never adds a tool. It names the parameter without its wrapper: `eager`, not `upload_request.eager`.
+
+For dynamic tools the level sets what `describe_tool` and [inline schemas](#inline-schemas) return; `search_tools` answers the same at every level. There, `low` is the same as `eco`.
+
+[Output schemas](#output-schemas) are not shortened and cancel most of the saving.
 
 ## Output schemas
 
@@ -308,6 +350,7 @@ or use plain parameters, each taking a comma-separated list:
 | `mode` | `fl_` for `dynamic`, `dynamic:<level>` | `?mode=dynamic:1` |
 | `features` | `fl_` for `inline_schemas`, `output_schemas` | `?features=inline_schemas:3` |
 | `format` | `f_` | `?format=auto` |
+| `quality` | `q_` in its own component | `?quality=auto:eco` |
 
 Booleans accept `true`, `1`, `false`, `0`. Because the query continues the path, `/mcp/core?modules=video` is `core` plus the `video` module.
 
@@ -326,6 +369,7 @@ For clients that cannot change the URL, the same parameters exist as headers:
 | `cloudinary-mcp-mode` | `?mode=` |
 | `cloudinary-features` | `?features=` |
 | `cloudinary-format` | `?format=` |
+| `cloudinary-quality` | `?quality=` |
 
 Headers behave differently from the query in one way: **when the URL selects tools, headers can only narrow that selection.** The result is the tools that both select.
 
@@ -336,7 +380,7 @@ Headers behave differently from the query in one way: **when the URL selects too
 | `/mcp/all` | `cloudinary-modules: video` | The `video` module |
 | `/mcp/core` | `cloudinary-modules: generation` | Only the tools in both `core` and `generation` |
 
-This lets a URL handed to a user fix the outer bound while a client setting narrows it. Mode, features and format from headers are read after the URL, so a header's dynamic level or format wins.
+This lets a URL handed to a user fix the outer bound while a client setting narrows it. Mode, features, format and quality from headers are read after the URL, so a header's dynamic level, format or quality of the whole selection wins.
 
 ## Operator controls
 
@@ -376,7 +420,7 @@ On the command line, write excludes with `x_`, not with a minus sign: a value th
 - The `default` preset adapts to the limit: its dynamic part is served at a level the limit allows (the first one named, when level 2 is not among them), and left out when the limit allows no dynamic level. A dynamic flag in the request itself does not adapt; it gets `mode_not_available`.
 - A limit does not turn dynamic mode on. It only allows it. Use `--mode dynamic` to force it.
 - Dynamic mode is not served when the limit removes all of its tools.
-- A limit cannot set an output format.
+- A limit cannot set an output format or a quality.
 - An invalid or empty limit stops the server at start-up.
 
 In a client configuration:
@@ -401,8 +445,8 @@ From strongest to weakest:
 |---|---|---|---|
 | 1 | The server | The build | Define which tools and modes exist |
 | 2 | Operator | `--limit`, `--features`, `--tool`, `--scope`, `--tool-annotations`, `--mode` | Remove tools and flags for every connection; force features and dynamic mode |
-| 3 | URL | Path, then query | Select tools, mode, features and format |
-| 4 | Headers | `cloudinary-*` | Narrow the URL's tools; select them if the URL selects none; set mode, features and format |
+| 3 | URL | Path, then query | Select tools, mode, features, format and quality |
+| 4 | Headers | `cloudinary-*` | Narrow the URL's tools; select them if the URL selects none; set mode, features, format and quality |
 | 5 | Default | | `default` (`core` listed, the rest dynamic), JSON |
 
 When a lower level asks for something a higher level does not allow:
@@ -435,9 +479,10 @@ An invalid selection is answered with HTTP 400 before any MCP message is process
 | `unknown_module` | `m_` or `modules` with an unknown name | `/mcp/m_nope` |
 | `unknown_submodule` | A module without that sub-module | `/mcp/video:nope` |
 | `unknown_tool` | `op_` or `tools` with an unknown name | `/mcp/op_nope` |
+| `unknown_parameter` | `op_<tool>.<parameter>` with a parameter the tool does not have | `/mcp/op_upload-asset.nope,q_max` |
 | `unknown_exclude` | `x_` that is not a tier, preset, module, sub-module or tool | `/mcp/x_live-streams` |
 | `unknown_flag` | `fl_`, `mode` or `features` with an unknown name | `/mcp/fl_nope` |
-| `invalid_value` | A bad dynamic level, format or boolean | `/mcp/fl_dynamic:4`, `/mcp/f_xml`, `?readonly=yes` |
+| `invalid_value` | A bad dynamic level, format, quality or boolean | `/mcp/fl_dynamic:4`, `/mcp/f_xml`, `/mcp/q_80`, `?readonly=yes` |
 | `multiple_actions` | Two selecting items in one component | `/mcp/core,video` |
 | `conflicting_modes` | More than one mode requested | `/mcp/fl_dynamic.code` |
 | `mode_not_available` | A mode the server or its limit does not allow | `/mcp/fl_code` |
@@ -456,5 +501,7 @@ An invalid selection is answered with HTTP 400 before any MCP message is process
 | Everything, one tool | `/mcp/all/fl_dynamic:1.inline_schemas` |
 | The everyday tools listed, the rest on demand | `/mcp` |
 | The everyday tools and nothing else | `/mcp/core` |
+| The everyday tools with short definitions | `/mcp/core/q_auto:eco` |
+| A module on demand, ready to call after one search | `/mcp/core/video,fl_dynamic/fl_inline_schemas:all/q_auto:eco` |
 | Two tools and nothing else | `/mcp/op_upload-asset/op_search-assets` |
 | A shared server with no destructive tools | `serve --limit all/x_destructive` |

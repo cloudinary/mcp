@@ -142,6 +142,11 @@ export const QUALITY_VALUES = [
   AUTO_QUALITY,
   ...[...QUALITIES].reverse().filter((q) => q !== "max").map((q) => `${AUTO_QUALITY}:${q}`),
 ];
+
+// Returns the value of a q_ item or ?quality= for a level.
+export const qualityValue = (q: Quality): string =>
+  q === DEFAULT_QUALITY ? q : q === DEFAULT_AUTO_QUALITY ? AUTO_QUALITY : `${AUTO_QUALITY}:${q}`;
+
 export const DEFAULT_INLINE_SCHEMAS = 5;
 const ALL_RESULTS = "all";
 
@@ -311,6 +316,30 @@ export class Selection {
       named: intersect(fromUrl.named, fromHeaders.named),
     };
   }
+}
+
+export type SharedQuality = {
+  // The level most of the tools have; full when absent.
+  quality?: Quality;
+  // The tools that differ from it, or have parameters with a level of their own.
+  qualities?: Record<string, ToolQuality>;
+};
+
+// Splits the levels of some tools into the most common one and the rest.
+export function sharedQuality(
+  tools: string[],
+  quality: Record<string, ToolQuality> = {},
+): SharedQuality {
+  const levels = tools.map((name) => quality[name]?.level ?? DEFAULT_QUALITY);
+  const count = (q: Quality) => levels.filter((level) => level === q).length;
+  // Fullest first, so the fuller level wins a tie.
+  const shared = [...QUALITIES].reverse().reduce((a, b) => count(b) > count(a) ? b : a);
+  const own = tools.map((name) => [name, quality[name] ?? { level: DEFAULT_QUALITY }] as const)
+    .filter(([, q]) => q.level !== shared || q.parameters);
+  return {
+    ...(shared !== DEFAULT_QUALITY ? { quality: shared } : {}),
+    ...(own.length > 0 ? { qualities: Object.fromEntries(own) } : {}),
+  };
 }
 
 // Reads a list of feature flags with their values, or throws if one is not a feature.
