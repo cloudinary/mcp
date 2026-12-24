@@ -35,7 +35,7 @@ const PRESET_NOTE = {
   default: "Core tools in the list; every other tool found through search when needed.",
   core: "The everyday asset tools, all in the list.",
   all: "Every tool, all in the list.",
-  claude: "Core without AI generation, as in the Claude directory.",
+  claude: "Default without AI generation, as in the Claude directory.",
   chatgpt: "Core, as in the ChatGPT directory.",
 };
 const DOCS = "https://cloudinary.com/documentation/";

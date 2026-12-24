@@ -222,7 +222,7 @@ export const PRESETS: Record<string, string[] | string> = {
   // The core tools listed, every other tool through the dynamic tools.
   default: "t_core/t_all,fl_dynamic",
   // The connectors listed in the Claude and ChatGPT directories.
-  claude: "t_core,x_generation",
+  claude: "t_default,x_generation",
   chatgpt: "t_core",
   // The tools of each server that preceded this one.
   "asset-management":

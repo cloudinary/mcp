@@ -65,7 +65,7 @@ A **preset** is a named selection. A **module** is one product area. A **sub-mod
 | `core` | Upload, asset management, tags and metadata, folders, search, usage, collections, image and video generation. |
 | `default` | `core` listed, and every other tool through the [dynamic tools](#dynamic-mode). The default. |
 | `all` | Every tool. |
-| `claude` | `core` without the `generation` module. No dynamic tools. |
+| `claude` | `default` without the `generation` module. |
 | `chatgpt` | `core`. No dynamic tools. |
 
 Each server that preceded this one has a preset with the same tools:
