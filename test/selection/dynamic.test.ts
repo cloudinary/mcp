@@ -219,6 +219,22 @@ describe("search terms", () => {
   });
 });
 
+describe("describe", () => {
+  test("a tool named many times is answered once, at every level", async () => {
+    const names = Array.from({ length: 300 }, () => "upload-asset");
+    const calls = [
+      ["describe_tool", { level: 2 }, { tool_names: names }],
+      ["describe_tool", { level: 3 }, { tool_names: names }],
+      ["cloudinary", { level: 1 }, { action: "describe", tool_names: names }],
+    ] as const;
+    for (const [tool, options, args] of calls) {
+      const { tools } = register(["upload-asset"], options);
+      const described = JSON.parse(textOf(await tools.get(tool)!.call(args)));
+      expect(described).toHaveLength(1);
+    }
+  });
+});
+
 describe("inline schemas", () => {
   const ALL = catalog.toolNames;
 

@@ -229,7 +229,8 @@ function describeTools(
 ): CallToolResult {
   const described: unknown[] = [];
   const unknown: string[] = [];
-  for (const name of names) {
+  // A repeated name is answered once, so the catalog bounds the response.
+  for (const name of new Set(names)) {
     const entry = selected.get(name);
     if (!entry) {
       unknown.push(name);
