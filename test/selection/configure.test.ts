@@ -35,10 +35,11 @@ describe("catalog", () => {
     expect(catalog.get(CONFIGURE_TOOL)?.subModules).toEqual(["settings:mcp"]);
   });
 
-  test("on demand in default, listed in all, not in core, claude or chatgpt", () => {
+  test("on demand in default and claude, listed in all, not in core or chatgpt", () => {
     expect(served("/mcp").dynamic).toContain(CONFIGURE_TOOL);
+    expect(served("/mcp/claude").dynamic).toContain(CONFIGURE_TOOL);
     expect(served("/mcp/all").named).toContain(CONFIGURE_TOOL);
-    for (const preset of ["core", "claude", "chatgpt"]) {
+    for (const preset of ["core", "chatgpt"]) {
       expect(served(`/mcp/${preset}`).tools).not.toContain(CONFIGURE_TOOL);
     }
   });

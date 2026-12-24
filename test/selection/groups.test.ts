@@ -84,11 +84,16 @@ describe("presets", () => {
     expect(split("")).toEqual(served);
   });
 
-  test("claude is core without the generation module, with no dynamic tools", () => {
-    const expected = without(core, moduleTools("generation"));
-    expect(split("t_claude"))
-      .toEqual({ mode: "named", named: expected, dynamic: [] });
-    expect(expected.length).toBe(36);
+  test("claude is default without the generation module", () => {
+    const generation = moduleTools("generation");
+    const served = split("t_claude");
+    expect(served).toEqual({
+      mode: "dynamic",
+      named: without(core, generation),
+      dynamic: without(split("t_default").dynamic, generation),
+    });
+    expect(served.named.length).toBe(36);
+    expect(served.dynamic.length).toBe(82);
   });
 
   test("chatgpt is core with no dynamic tools", () => {

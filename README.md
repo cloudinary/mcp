@@ -473,7 +473,7 @@ Requires an API key and secret; it is not available with OAuth authentication.
 
 Shows which tools the connection serves: the server URL, the listed tools and the tools found through search. Clients that render MCP Apps show the `mcp-config` app with it, where the user picks tools and copies a new URL or client configuration. The tools cannot be changed from the chat; the user replaces the URL or configuration in the client and reconnects.
 
-Listed in `all`, found through search in `default`; not in `core`, `claude` or `chatgpt`. Sub-module `settings:mcp`.
+Listed in `all`, found through search in `default` and `claude`; not in `core` or `chatgpt`. Sub-module `settings:mcp`.
 
 <!-- No Progressive Discovery [dynamic-mode] -->
 ## Dynamic Mode
