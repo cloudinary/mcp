@@ -10,7 +10,10 @@ import {
   type DynamicOptions,
   registerDynamicMode,
 } from "../../src/mcp-server/selection/dynamic.ts";
+import { inputSchemaOf } from "../../src/mcp-server/selection/dynamic.ts";
 import { PUBLIC_TOOLS } from "../../src/mcp-server/selection/groups.ts";
+import { parametersOf } from "../../src/mcp-server/selection/parameters.ts";
+import type { InlineSchemas } from "../../src/mcp-server/selection/selection.ts";
 import { isPublicCall } from "../../src/mcp-server/selection/server.ts";
 
 type Registered = {
@@ -56,7 +59,6 @@ function register(
   const getSDK = () => ({}) as CloudinaryCore;
   registerDynamicMode(server, entries(names, calls), getSDK, {
     level: 2,
-    inlineSchemas: false,
     ...options,
   });
   return { tools, calls };
@@ -179,7 +181,7 @@ describe("level 1: one tool", () => {
     expect(found[0].execute_with).toBe("cloudinary");
 
     const described = JSON.parse(
-      textOf(await tool.call({ action: "describe", tool_names: ["create-folder"] })),
+      textOf(await tool.call({ action: "describe", tools: [{ name: "create-folder" }] })),
     );
     expect(described[0].input_schema.type).toBe("object");
 
@@ -221,11 +223,11 @@ describe("search terms", () => {
 
 describe("describe", () => {
   test("a tool named many times is answered once, at every level", async () => {
-    const names = Array.from({ length: 300 }, () => "upload-asset");
+    const requests = Array.from({ length: 300 }, () => ({ name: "upload-asset" }));
     const calls = [
-      ["describe_tool", { level: 2 }, { tool_names: names }],
-      ["describe_tool", { level: 3 }, { tool_names: names }],
-      ["cloudinary", { level: 1 }, { action: "describe", tool_names: names }],
+      ["describe_tool", { level: 2 }, { tools: requests }],
+      ["describe_tool", { level: 3 }, { tools: requests }],
+      ["cloudinary", { level: 1 }, { action: "describe", tools: requests }],
     ] as const;
     for (const [tool, options, args] of calls) {
       const { tools } = register(["upload-asset"], options);
@@ -233,12 +235,133 @@ describe("describe", () => {
       expect(described).toHaveLength(1);
     }
   });
+
+  type Request = { name: string; parameters?: string[] };
+  const describeAll = (requests: Request[]) =>
+    register(catalog.toolNames).tools.get("describe_tool")!.call({ tools: requests });
+  const describeOk = async (requests: Request[]) =>
+    JSON.parse(textOf(await describeAll(requests)));
+
+  test("the whole definition, without indentation", async () => {
+    const text = textOf(await describeAll([{ name: "asset-rename" }]));
+    expect(text).not.toContain("\n  ");
+    const entry = catalog.get("asset-rename")!;
+    expect(JSON.parse(text)).toEqual([{
+      name: "asset-rename",
+      description: entry.def.description,
+      execute_with: "execute_destructive",
+      input_schema: inputSchemaOf(entry),
+    }]);
+  });
+
+  test("only the parameters named, by path and without the tool description", async () => {
+    const [found] = await describeOk([{ name: "upload-asset", parameters: ["eager", "public-id"] }]);
+    expect(Object.keys(found)).toEqual(["name", "execute_with", "parameters"]);
+    expect(Object.keys(found.parameters)).toEqual(["upload_request.eager", "upload_request.public_id"]);
+    expect(found.parameters["upload_request.eager"].description.length).toBeGreaterThan(20);
+  });
+
+  test("a list, alternatives and a direct parameter", async () => {
+    const found = await describeOk([
+      { name: "sign-upload", parameters: ["eager"] },
+      { name: "visual-search-assets", parameters: ["text", "threshold"] },
+      { name: "list-images", parameters: ["prefix"] },
+      { name: "add-collection-assets", parameters: ["RequestBody"] },
+    ]);
+    expect(found.map((f: { parameters: object }) => Object.keys(f.parameters))).toEqual([
+      ["uploads[].eager"],
+      ["request.text", "request.threshold"],
+      ["prefix"],
+      ["RequestBody"],
+    ]);
+  });
+
+  test("a path finds its parameter, and a name found twice returns both", async () => {
+    const [byPath, twice] = await describeOk([
+      { name: "upload-asset", parameters: ["upload_request.eager"] },
+      { name: "create-transformation", parameters: ["transformation"] },
+    ]);
+    expect(Object.keys(byPath.parameters)).toEqual(["upload_request.eager"]);
+    expect(Object.keys(twice.parameters)).toEqual(["transformation", "create_request.transformation"]);
+  });
+
+  test("a parameter that refers to a shared definition brings it", async () => {
+    const [rule] = await describeOk([{ name: "create-metadata-rule", parameters: ["condition"] }]);
+    expect(rule.$defs).toBeDefined();
+    const [upload] = await describeOk([{ name: "upload-asset", parameters: ["eager"] }]);
+    expect(upload.$defs).toBeUndefined();
+  });
+
+  test("requests for the same tool are merged", async () => {
+    const parts = await describeOk([
+      { name: "upload-asset", parameters: ["eager"] },
+      { name: "upload-asset", parameters: ["tags", "eager"] },
+    ]);
+    expect(parts).toHaveLength(1);
+    expect(Object.keys(parts[0].parameters)).toEqual(["upload_request.eager", "upload_request.tags"]);
+    for (const requests of [
+      [{ name: "upload-asset" }, { name: "upload-asset", parameters: ["eager"] }],
+      [{ name: "upload-asset", parameters: ["eager"] }, { name: "upload-asset" }],
+      [{ name: "upload-asset", parameters: [] }],
+    ]) {
+      const whole = await describeOk(requests);
+      expect(whole).toHaveLength(1);
+      expect(whole[0].input_schema).toBeDefined();
+    }
+  });
+
+  test("an unknown parameter names the valid ones, and the rest is still answered", async () => {
+    const failed = await describeAll([{ name: "asset-rename", parameters: ["nope"] }]);
+    expect(failed.isError).toBe(true);
+    expect(textOf(failed)).toContain("Unknown parameters of asset-rename: nope");
+    expect(textOf(failed)).toContain("to_public_id");
+
+    const partly = await describeAll([
+      { name: "asset-rename", parameters: ["nope", "overwrite"] },
+      { name: "no-such-tool" },
+    ]);
+    expect(partly.isError).toBeUndefined();
+    const [json, tools, parameters] = textOf(partly).split("\n\n");
+    expect(Object.keys(JSON.parse(json!)[0].parameters)).toEqual(["RequestBody.overwrite"]);
+    expect(tools).toBe("Unknown tools: no-such-tool");
+    expect(parameters).toStartWith("Unknown parameters of asset-rename: nope.");
+  });
+
+  test("every parameter can be asked for by name in every tool", () => {
+    for (const name of catalog.toolNames) {
+      const schema = inputSchemaOf(catalog.get(name)!) as { properties?: object } | null;
+      expect(parametersOf(schema).length).toBeGreaterThanOrEqual(
+        Object.keys(schema?.properties ?? {}).length,
+      );
+    }
+  });
+
+  test("alternatives share a parameter only when it is the same", () => {
+    const { request } = (inputSchemaOf(catalog.get("visual-search-assets")!) as {
+      properties: { request: { anyOf: { properties: Record<string, unknown> }[] } };
+    }).properties;
+    const [first, ...rest] = request.anyOf.map((a) => a.properties["threshold"]);
+    for (const other of rest) expect(other).toEqual(first);
+  });
+});
+
+describe("search results", () => {
+  test("every result shows its full module name, without indentation", async () => {
+    const { tools } = register(catalog.toolNames);
+    const text = textOf(await tools.get("search_tools")!.call({ search_terms: ["video"] }));
+    expect(text).not.toContain("\n");
+    const found = JSON.parse(text) as { name: string; module: string; description: string }[];
+    for (const f of found) {
+      expect(catalog.get(f.name)!.subModules).toEqual([f.module]);
+      expect(`${f.name} ${f.module} ${f.description}`.toLowerCase()).toContain("video");
+    }
+  });
 });
 
 describe("inline schemas", () => {
   const ALL = catalog.toolNames;
 
-  async function search(inlineSchemas: boolean, terms?: string[]) {
+  async function search(inlineSchemas: InlineSchemas | undefined, terms?: string[]) {
     const { tools } = register(ALL, { inlineSchemas });
     const result = await tools.get("search_tools")!.call(
       terms ? { search_terms: terms } : {},
@@ -247,20 +370,22 @@ describe("inline schemas", () => {
   }
 
   test("off by default", async () => {
-    const found = await search(false, ["asset"]);
+    const found = await search(undefined, ["asset"]);
     expect(found.some((f) => "input_schema" in f)).toBe(false);
   });
 
-  test("only the first five hits of a search carry a schema", async () => {
-    const found = await search(true, ["asset"]);
-    expect(found.length).toBeGreaterThan(5);
-    expect(found.map((f) => "input_schema" in f)).toEqual(
-      found.map((_, rank) => rank < 5),
-    );
+  test("only as many of the first hits as asked for carry a schema", async () => {
+    for (const [value, count] of [[1, 1], [5, 5], [1000, Infinity], ["all", Infinity]] as const) {
+      const found = await search(value, ["asset"]);
+      expect(found.length).toBeGreaterThan(5);
+      expect(found.map((f) => "input_schema" in f)).toEqual(
+        found.map((_, rank) => rank < count),
+      );
+    }
   });
 
   test("a listing with no terms carries none", async () => {
-    const found = await search(true);
+    const found = await search("all");
     expect(found.length).toBe(ALL.length);
     expect(found.some((f) => "input_schema" in f)).toBe(false);
   });
@@ -291,7 +416,7 @@ describe("calls that need no credentials", () => {
 
   test("search and describe at levels 2 and 3", () => {
     expect(isPublicCall("search_tools", { search_terms: ["upload"] })).toBe(true);
-    expect(isPublicCall("describe_tool", { tool_names: ["upload-asset"] })).toBe(true);
+    expect(isPublicCall("describe_tool", { tools: [{ name: "upload-asset" }] })).toBe(true);
   });
 
   test("the level 1 tool only for search and describe", () => {

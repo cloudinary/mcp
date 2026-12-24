@@ -6,7 +6,7 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import { isRemoteMCP } from "../../hooks/runtimeMode.js";
 import type { AnyToolDefinition } from "./catalog.js";
 import { MODULES } from "./groups.js";
-import type { ResolvedSelection } from "./selection.js";
+import type { InlineSchemas, ResolvedSelection } from "./selection.js";
 
 export const CONFIGURE_TOOL = "configure-mcp";
 
@@ -19,6 +19,7 @@ export type McpConfig = {
   level: number;
   format: string;
   features: string[];
+  inlineSchemas?: InlineSchemas;
 };
 
 // The connection's URL: the server's origin and the path the client connected to.
@@ -38,6 +39,7 @@ export function mcpConfigOf(
     level: selection.level,
     format: selection.format,
     features: selection.features,
+    ...(selection.inlineSchemas !== undefined ? { inlineSchemas: selection.inlineSchemas } : {}),
   };
   const hostedOrigin = isRemoteMCP() ? process.env["OAUTH_WRAPPER_ORIGIN"] : undefined;
   if (hostedOrigin) {

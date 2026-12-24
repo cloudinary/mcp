@@ -39,7 +39,6 @@ import { declareOutputSchemas, withStructuredContent } from "./output.js";
 import { Policy, type PolicyOptions } from "./policy.js";
 import {
   type DynamicLevel,
-  INLINE_SCHEMAS_FLAG,
   type Mode,
   OUTPUT_SCHEMAS_FLAG,
   type ResolvedSelection,
@@ -221,7 +220,7 @@ export function createServerForRequest(
   setAppRouting(created.server, routing);
   registerDynamicMode(created.server, entries, created.getClient, {
     level,
-    inlineSchemas: features.includes(INLINE_SCHEMAS_FLAG),
+    inlineSchemas: resolved.inlineSchemas,
     appUriOf: (executor) => routing.routers[executor] ? routerUri(executor) : undefined,
     hidden,
   });

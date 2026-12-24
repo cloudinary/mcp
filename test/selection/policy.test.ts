@@ -222,6 +222,20 @@ describe("forced settings", () => {
     ).toEqual(["insiders"]);
   });
 
+  test("a request's number of inline schemas wins over the forced one", () => {
+    const features = ["inline_schemas:3"];
+    expect(serve("/mcp", { features }).inlineSchemas).toBe(3);
+    expect(serve("/mcp/fl_inline_schemas:all", { features }).inlineSchemas).toBe("all");
+    expect(serve("/mcp/fl_inline_schemas:all", { features, limit: "fl_dynamic" }).inlineSchemas).toBe(3);
+    expect(serve("/mcp/fl_inline_schemas:all", { limit: "fl_dynamic" }).inlineSchemas).toBeUndefined();
+    expect(serve("/mcp/fl_inline_schemas:all", { limit: "fl_dynamic.inline_schemas" }).inlineSchemas).toBe("all");
+  });
+
+  test("a limit cannot set the number of inline schemas", () => {
+    expect(errorOf(() => new Policy({ limit: "all/fl_inline_schemas:3" }, catalog)).message)
+      .toContain("A limit cannot set a value for inline_schemas");
+  });
+
   test("an unknown forced feature fails when the policy is built", () => {
     expect(errorOf(() => new Policy({ features: ["csv"] }, catalog)).code).toBe(
       "unknown_flag",

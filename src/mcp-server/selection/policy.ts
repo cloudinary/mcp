@@ -9,10 +9,13 @@ import { SelectionError } from "./errors.js";
 import {
   DYNAMIC_LEVELS,
   type DynamicLevel,
-  featureFlag,
+  INLINE_SCHEMAS_FLAG,
+  inlineSchemasOf,
+  parseFeatures,
   PUBLIC_FLAG,
   type ResolvedSelection,
   Selection,
+  type Settings,
 } from "./selection.js";
 
 export type PolicyOptions = {
@@ -39,7 +42,7 @@ export class Policy {
   // Undefined when every flag may be used.
   private readonly flags: Set<string> | undefined;
   private readonly levels: Set<DynamicLevel>;
-  private readonly features: string[];
+  private readonly features: Settings;
   private readonly forcedLevel: DynamicLevel | undefined;
   // Selection served when there is no request; undefined serves every allowed tool.
   readonly select: string | undefined;
@@ -64,6 +67,12 @@ export class Policy {
       throw new SelectionError(
         "invalid_component",
         "A limit cannot set the output format.",
+      );
+    }
+    if (limit.settings.inlineSchemas.some((value) => value !== undefined)) {
+      throw new SelectionError(
+        "invalid_component",
+        `A limit cannot set a value for ${INLINE_SCHEMAS_FLAG}.`,
       );
     }
 
@@ -91,7 +100,7 @@ export class Policy {
       : undefined;
     // A dynamic flag without a level allows every level.
     this.levels = new Set(anyLevel ? DYNAMIC_LEVELS : levels);
-    this.features = (options.features ?? []).map(featureFlag);
+    this.features = parseFeatures(options.features ?? []);
     this.forcedLevel = options.forcedLevel;
   }
 
@@ -122,7 +131,12 @@ export class Policy {
       dynamic,
       public: requested.public && this.allows(PUBLIC_FLAG),
       format: requested.format,
-      features: [...new Set([...features, ...this.features])],
+      features: [...new Set([...features, ...this.features.flags])],
+      // The request's value wins over the operator's.
+      ...inlineSchemasOf(this.features),
+      ...(requested.inlineSchemas !== undefined && this.allows(INLINE_SCHEMAS_FLAG)
+        ? { inlineSchemas: requested.inlineSchemas }
+        : {}),
     };
   }
 

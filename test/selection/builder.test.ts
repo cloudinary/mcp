@@ -81,6 +81,15 @@ describe("buildPath", () => {
     expect(buildPath(manifest, back).path).toBe(built.path);
   });
 
+  test("the number of inline schemas survives a pasted path", () => {
+    for (const [given, written] of [["", ""], [":5", ""], [":3", ":3"], [":all", ":all"]]) {
+      const state = stateOf(manifest, `/mcp/all/fl_dynamic/fl_inline_schemas${given}`);
+      const { path } = buildPath(manifest, state);
+      expect(path).toEndWith(`inline_schemas${written}`);
+      expect(stateOf(manifest, path).inline).toEqual(state.inline);
+    }
+  });
+
   test("public alone, and absent when off", () => {
     expect(buildPath(manifest, { ...stateOf(manifest, "/mcp/core"), public: true }).path).toBe("/mcp/core/fl_public");
     expect(stateOf(manifest, "/mcp/core").public).toBeUndefined();

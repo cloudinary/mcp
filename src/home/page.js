@@ -665,7 +665,7 @@ function applyConfig(c) {
     readonly: false, noDestructive: false,
     level: [1, 2, 3].includes(c.level) ? c.level : 2,
     format: ["json", "csv", "auto"].includes(c.format) ? c.format : "json",
-    inline: features.includes("inline_schemas"), outs: features.includes("output_schemas"), public: false,
+    inline: c.inlineSchemas ?? false, outs: features.includes("output_schemas"), public: false,
   });
   syncCustom();
   render();

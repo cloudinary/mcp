@@ -195,8 +195,16 @@ If the flag is given more than once, the last level wins.
 
 ### How a model uses it
 
-1. `search_tools` with optional `search_terms`. Each result has the tool `name`, a one-paragraph `description`, its `modules`, and `execute_with`, the executor to call.
-2. `describe_tool` with `tool_names` for the full description and input schema.
+1. `search_tools` with optional `search_terms`. Each result has the tool `name`, a one-paragraph `description`, its `module` (for example `video:streaming-profiles`), and `execute_with`, the executor to call.
+2. `describe_tool` with `tools` for the full description and input schema. `parameters` returns only the parameters it names:
+
+   ```json
+   { "tools": [
+     { "name": "asset-rename" },
+     { "name": "upload-asset", "parameters": ["eager", "tags"] }
+   ] }
+   ```
+
 3. The executor with `name` and `arguments`.
 
 The server's instructions tell the model to follow these steps.
@@ -215,14 +223,22 @@ The `default` preset is built this way: it is `/mcp/core/all,fl_dynamic`. For th
 
 ### Inline schemas
 
-With `fl_dynamic.inline_schemas`, the first 5 results of a search that has terms include their input schema, which often saves the `describe_tool` call.
+With `inline_schemas`, the best results of a search that has terms include their input schema, which often saves the `describe_tool` call. A value sets how many:
+
+| Flag | Results with a schema |
+|---|---|
+| `fl_inline_schemas` | The first 5 |
+| `fl_inline_schemas:3` | The first 3; any whole number from 1 |
+| `fl_inline_schemas:all` | Every result |
+
+Use `all` with specific search terms: a vague search over every tool can return about 100,000 tokens of schemas. If the flag is given more than once, the last one wins.
 
 ### Flags
 
 | Flag | Effect |
 |---|---|
 | `dynamic[:1-3]` | Dynamic mode, see above |
-| `inline_schemas` | Search results carry input schemas |
+| `inline_schemas[:<n>\|all]` | Search results carry input schemas, see [Inline schemas](#inline-schemas) |
 | `output_schemas` | Listed tools declare an output schema and return `structuredContent`, see [Output schemas](#output-schemas) |
 | `code` | Reserved. Not available in this server; requesting it is an error. |
 | `public` | For a deployment that requires sign-in: the tool list is served without it, and calling a tool still needs it. No effect on `start` and `serve`. |
@@ -290,7 +306,7 @@ or use plain parameters, each taking a comma-separated list:
 | `exclude` | `x_` in its own component | `?exclude=destructive` |
 | `readonly` | `readonly` in its own component | `?readonly=true` |
 | `mode` | `fl_` for `dynamic`, `dynamic:<level>` | `?mode=dynamic:1` |
-| `features` | `fl_` for `inline_schemas`, `output_schemas` | `?features=inline_schemas` |
+| `features` | `fl_` for `inline_schemas`, `output_schemas` | `?features=inline_schemas:3` |
 | `format` | `f_` | `?format=auto` |
 
 Booleans accept `true`, `1`, `false`, `0`. Because the query continues the path, `/mcp/core?modules=video` is `core` plus the `video` module.

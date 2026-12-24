@@ -27,6 +27,9 @@ export type DynamicLevel = 1 | 2 | 3;
 
 export type Format = "json" | "csv" | "auto";
 
+// How many of the best search results carry their input schema.
+export type InlineSchemas = number | "all";
+
 export type Action = {
   // A word is a preset or a module, decided when it is resolved.
   kind: "module" | "preset" | "tool" | "word";
@@ -49,6 +52,8 @@ export type Settings = {
   // default level; a limit reads it as "every level is allowed".
   anyLevel?: boolean;
   formats: Format[];
+  // One for each inline schemas flag; undefined when it was given without a value.
+  inlineSchemas: (InlineSchemas | undefined)[];
 };
 
 export type ResolvedSelection = {
@@ -70,6 +75,8 @@ export type ResolvedSelection = {
   // Output format of the tools that return a list.
   format: Format;
   features: string[];
+  // Set when the inline schemas flag is on.
+  inlineSchemas?: InlineSchemas;
 };
 
 type Resolved = {
@@ -102,6 +109,8 @@ export const DYNAMIC_LEVELS: DynamicLevel[] = [1, 2, 3];
 export const DEFAULT_DYNAMIC_LEVEL: DynamicLevel = 2;
 export const FORMATS: Format[] = ["json", "csv", "auto"];
 const DEFAULT_FORMAT: Format = "json";
+export const DEFAULT_INLINE_SCHEMAS = 5;
+const ALL_RESULTS = "all";
 
 const ACTION_KINDS: Record<string, Action["kind"]> = {
   m: "module",
@@ -190,6 +199,7 @@ export class Selection {
       public: flags.has(PUBLIC_FLAG),
       format: this.settings.formats.at(-1) ?? DEFAULT_FORMAT,
       features: FEATURE_FLAGS.filter((flag) => flags.has(flag)),
+      ...inlineSchemasOf(this.settings),
     };
   }
 
@@ -218,17 +228,22 @@ export class Selection {
   }
 }
 
-// Returns the name of a feature flag, or throws if it is not one.
-export function featureFlag(name: string): string {
-  const flag = FEATURE_FLAGS.find((f) => normalize(f) === normalize(name));
-  if (!flag) {
-    throw new SelectionError(
-      "unknown_flag",
-      `Unknown feature "${name}". Valid features: ${FEATURE_FLAGS.join(", ")}`,
-      FEATURE_FLAGS,
-    );
+// Reads a list of feature flags with their values, or throws if one is not a feature.
+export function parseFeatures(features: string[]): Settings {
+  const { settings } = emptyParsed();
+  for (const text of features) {
+    settings.flags.push(readFlag(text, settings, FEATURE_FLAGS));
   }
-  return flag;
+  return settings;
+}
+
+// Returns the inline schemas setting when its flag is on; the last one given wins.
+export function inlineSchemasOf(
+  { inlineSchemas }: Settings,
+): Pick<ResolvedSelection, "inlineSchemas"> {
+  return inlineSchemas.length > 0
+    ? { inlineSchemas: inlineSchemas.at(-1) ?? DEFAULT_INLINE_SCHEMAS }
+    : {};
 }
 
 // Returns the decoded part of the path after /mcp, or after /sse, in lower case.
@@ -250,7 +265,7 @@ function selectionPath(pathname: string): string {
 function emptyParsed(): Parsed {
   return {
     components: [],
-    settings: { flags: [], levels: [], formats: [] },
+    settings: { flags: [], levels: [], formats: [], inlineSchemas: [] },
   };
 }
 
@@ -313,7 +328,7 @@ function readToken(token: string): [key: string, value: string] {
   return normalize(token) === READONLY_WORD ? ["x", "write"] : ["word", token];
 }
 
-// Reads "name" or "dynamic:level", records a dynamic level and returns the flag name.
+// Reads "name" or "name:value", records the value and returns the flag name.
 function readFlag(
   text: string,
   settings: Settings,
@@ -334,6 +349,8 @@ function readFlag(
   if (flag === DYNAMIC_FLAG) {
     settings.levels.push(readLevel(value));
     if (value === undefined) settings.anyLevel = true;
+  } else if (flag === INLINE_SCHEMAS_FLAG) {
+    settings.inlineSchemas.push(value === undefined ? undefined : readInlineSchemas(value));
   } else if (value !== undefined) {
     throw new SelectionError(
       "invalid_value",
@@ -357,6 +374,17 @@ function readLevel(value: string | undefined): DynamicLevel {
     );
   }
   return level;
+}
+
+function readInlineSchemas(value: string): InlineSchemas {
+  const text = value.trim().toLowerCase();
+  if (text === ALL_RESULTS) return ALL_RESULTS;
+  if (/^[1-9]\d*$/.test(text)) return Number(text);
+  throw new SelectionError(
+    "invalid_value",
+    `"${value}" is not a number of search results. Use a whole number from 1, or ${ALL_RESULTS}.`,
+    ["1", String(DEFAULT_INLINE_SCHEMAS), ALL_RESULTS],
+  );
 }
 
 function readFormat(value: string): Format {
@@ -421,6 +449,7 @@ function merge(...all: Parsed[]): Parsed {
       levels: all.flatMap((p) => p.settings.levels),
       anyLevel: all.some((p) => p.settings.anyLevel),
       formats: all.flatMap((p) => p.settings.formats),
+      inlineSchemas: all.flatMap((p) => p.settings.inlineSchemas),
     },
   };
 }

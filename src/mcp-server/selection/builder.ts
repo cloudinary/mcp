@@ -3,7 +3,7 @@
  */
 
 import { resolve, type SelectionManifest } from "./browser.js";
-import type { DynamicLevel, Format } from "./selection.js";
+import { DEFAULT_INLINE_SCHEMAS, type DynamicLevel, type Format, type InlineSchemas } from "./selection.js";
 
 export type BuilderState = {
   // Tools served as named tools, before the filters below.
@@ -14,7 +14,8 @@ export type BuilderState = {
   noDestructive: boolean;
   level: DynamicLevel;
   format: Format;
-  inline: boolean;
+  // Search results carry input schemas: true for the default number of them.
+  inline: boolean | InlineSchemas;
   outs: boolean;
   // The tool list is served without sign-in.
   public?: boolean;
@@ -103,7 +104,7 @@ function globals(state: BuilderState): Component[] {
   if (state.noDestructive && !state.readonly) g.push({ text: "-destructive", kind: "filter", say: "Removes tools that delete or overwrite, including upload, rename and update." });
   // The flags of the whole selection share one component.
   const flags = [
-    state.inline ? ["inline_schemas", "Search results carry the input schema of the best matches."] : null,
+    state.inline ? [`inline_schemas${state.inline === true || state.inline === DEFAULT_INLINE_SCHEMAS ? "" : ":" + state.inline}`, `Search results carry the input schema of ${state.inline === "all" ? "every match" : "the best matches"}.`] : null,
     state.outs ? ["output_schemas", "Listed tools declare an output schema."] : null,
     state.public ? ["public", "The tool list is served without sign-in; calling a tool still needs it."] : null,
   ].filter((f): f is string[] => f !== null);
@@ -289,7 +290,7 @@ export function stateOf(manifest: SelectionManifest, path: string): BuilderState
     noDestructive: noDestructive && !readonly,
     level: r.level,
     format: r.format,
-    inline: r.features.includes("inline_schemas"),
+    inline: r.inlineSchemas === DEFAULT_INLINE_SCHEMAS || (r.inlineSchemas ?? false),
     outs: r.features.includes("output_schemas"),
     ...(r.public ? { public: true } : {}),
   };

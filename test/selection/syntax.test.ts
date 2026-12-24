@@ -136,6 +136,34 @@ describe("flags", () => {
     ]);
   });
 
+  test("inline schemas take a number of results or all", () => {
+    const value = (url: string, headers?: Record<string, string>) =>
+      resolve(url, headers).inlineSchemas;
+    expect(value("/mcp/all/fl_dynamic")).toBeUndefined();
+    expect(value("/mcp/all/fl_dynamic.inline_schemas")).toBe(5);
+    expect(value("/mcp/all/fl_dynamic.inline_schemas:3.public")).toBe(3);
+    expect(value("/mcp/all/fl_inline_schemas:200")).toBe(200);
+    expect(value("/mcp/all/fl_inline-schemas:ALL")).toBe("all");
+    expect(value("/mcp?features=inline_schemas:all")).toBe("all");
+    expect(value("/mcp", { "cloudinary-features": "inline_schemas:2" })).toBe(2);
+  });
+
+  test("the last inline schemas flag wins", () => {
+    expect(resolve("/mcp/fl_inline_schemas:3/fl_inline_schemas:all").inlineSchemas).toBe("all");
+    expect(resolve("/mcp/fl_inline_schemas:3/fl_inline_schemas").inlineSchemas).toBe(5);
+    expect(
+      resolve("/mcp/fl_inline_schemas:3", { "cloudinary-features": "inline_schemas:1" }).inlineSchemas,
+    ).toBe(1);
+  });
+
+  test("any other inline schemas value is an error, and so is a value on another flag", () => {
+    for (const value of ["0", "-1", "x", "1.5", ""]) {
+      // A "." would start another flag in the path.
+      expect(() => resolve(`/mcp?features=inline_schemas:${value}`)).toThrow("not a number of search results");
+    }
+    expect(() => resolve("/mcp/fl_output_schemas:3")).toThrow("does not take a value");
+  });
+
   test("no features unless requested", () => {
     expect(resolve("/mcp/t_all/fl_dynamic").features).toEqual([]);
   });
