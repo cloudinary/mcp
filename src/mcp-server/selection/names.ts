@@ -3,10 +3,10 @@
  */
 
 // Keys that prefix an item in the selection syntax.
-export const KEYS = ["m_", "t_", "op_", "x_", "fl_", "f_"];
+export const KEYS = ["m_", "t_", "op_", "x_", "fl_", "f_", "q_"];
 
 // Splits "key_value" into its key and value.
-export const KEY_PATTERN = /^(op|fl|m|t|x|f)_(.+)$/i;
+export const KEY_PATTERN = /^(op|fl|m|t|x|f|q)_(.+)$/i;
 
 // Plain word that removes every tool that is not read-only.
 export const READONLY_WORD = "readonly";

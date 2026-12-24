@@ -6,8 +6,9 @@ import { APP_INFO } from "../apps/extensions.js";
 import type { SkillSummary } from "../skills.js";
 import type { SelectionManifest } from "./browser.js";
 import type { ToolCatalog } from "./catalog.js";
-import { inputSchemaOf, summary } from "./dynamic.js";
 import { ALIASES, DEFAULT_PRESET, MODULES, PRESETS } from "./groups.js";
+import { inputSchemaOf } from "./parameters.js";
+import { summary } from "./quality.js";
 import { DYNAMIC_LEVELS, FEATURE_FLAGS, FORMATS } from "./selection.js";
 
 export function buildManifest(
@@ -25,6 +26,7 @@ export function buildManifest(
       module,
       subModule,
       tier: entry.tier,
+      parameters: catalog.parameterNames(name),
       schemaChars: JSON.stringify(inputSchemaOf(entry) ?? {}).length,
     };
   });

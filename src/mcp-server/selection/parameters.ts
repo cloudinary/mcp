@@ -2,6 +2,8 @@
  * The parameters of a tool, read from its input schema.
  */
 
+import { mcpInputSchema } from "../shared.js";
+import type { CatalogEntry } from "./catalog.js";
 import { normalize } from "./names.js";
 
 export type JsonSchema = Record<string, unknown>;
@@ -13,13 +15,28 @@ export type Parameter = {
   schema: JsonSchema;
 };
 
-function propertiesOf(schema: unknown): [string, JsonSchema][] {
+// Input schemas by the arguments they are built from; every request reads the same definitions.
+const inputSchemas = new WeakMap<object, JsonSchema>();
+
+// Returns the input schema of a tool, built once, or null when it takes no arguments. Do not change it.
+export function inputSchemaOf(entry: CatalogEntry): JsonSchema | null {
+  const { args } = entry.def;
+  if (!args) return null;
+  let schema = inputSchemas.get(args);
+  if (!schema) {
+    schema = mcpInputSchema(args)["~standard"].jsonSchema.input({ target: "draft-2020-12" });
+    inputSchemas.set(args, schema);
+  }
+  return schema;
+}
+
+export function propertiesOf(schema: unknown): [string, JsonSchema][] {
   const properties = (schema as JsonSchema | null | undefined)?.["properties"];
   return Object.entries((properties ?? {}) as Record<string, JsonSchema>);
 }
 
 // Returns the objects a wrapper holds: itself, the items of a list, or each alternative.
-function wrappedObjects(schema: JsonSchema): { suffix: string; object: JsonSchema }[] {
+export function wrappedObjects(schema: JsonSchema): { suffix: string; object: JsonSchema }[] {
   if (propertiesOf(schema).length > 0) return [{ suffix: "", object: schema }];
   const items = schema["items"] as JsonSchema | undefined;
   if (propertiesOf(items).length > 0) return [{ suffix: "[]", object: items! }];
@@ -27,6 +44,12 @@ function wrappedObjects(schema: JsonSchema): { suffix: string; object: JsonSchem
   return alternatives.every((a) => propertiesOf(a).length > 0)
     ? alternatives.map((object) => ({ suffix: "", object }))
     : [];
+}
+
+// True for a request body that takes nothing.
+function isEmptyObject(schema: JsonSchema): boolean {
+  return "properties" in schema && propertiesOf(schema).length === 0
+    && !schema["additionalProperties"];
 }
 
 // Lists the parameters of an input schema, with the wrapper of the request body opened.
@@ -38,7 +61,7 @@ export function parametersOf(inputSchema: unknown): Parameter[] {
   };
   for (const [name, schema] of propertiesOf(inputSchema)) {
     const wrapped = wrappedObjects(schema);
-    if (wrapped.length === 0) add({ name, path: name, schema });
+    if (wrapped.length === 0 && !isEmptyObject(schema)) add({ name, path: name, schema });
     for (const { suffix, object } of wrapped) {
       for (const [inner, innerSchema] of propertiesOf(object)) {
         add({ name: inner, path: `${name}${suffix}.${inner}`, schema: innerSchema });

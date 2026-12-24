@@ -17,6 +17,8 @@ export type Tier = "read" | "write" | "destructive";
 export type ToolInfo = {
   name: string;
   annotations: { readOnlyHint?: boolean; destructiveHint?: boolean };
+  // Names of its parameters, when the definition does not carry an input schema.
+  parameters?: string[];
 };
 
 export type Entry<D extends ToolInfo = ToolInfo> = {
@@ -160,6 +162,10 @@ export class Catalog<D extends ToolInfo = ToolInfo> {
 
   get(name: string): Entry<D> | undefined {
     return this.entries.get(name);
+  }
+
+  parameterNames(tool: string): string[] {
+    return this.get(tool)?.def.parameters ?? [];
   }
 
   get toolNames(): string[] {

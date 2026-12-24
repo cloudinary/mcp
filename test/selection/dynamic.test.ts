@@ -10,9 +10,8 @@ import {
   type DynamicOptions,
   registerDynamicMode,
 } from "../../src/mcp-server/selection/dynamic.ts";
-import { inputSchemaOf } from "../../src/mcp-server/selection/dynamic.ts";
 import { PUBLIC_TOOLS } from "../../src/mcp-server/selection/groups.ts";
-import { parametersOf } from "../../src/mcp-server/selection/parameters.ts";
+import { inputSchemaOf, parametersOf } from "../../src/mcp-server/selection/parameters.ts";
 import type { InlineSchemas } from "../../src/mcp-server/selection/selection.ts";
 import { isPublicCall } from "../../src/mcp-server/selection/server.ts";
 
@@ -327,17 +326,14 @@ describe("describe", () => {
     expect(parameters).toStartWith("Unknown parameters of asset-rename: nope.");
   });
 
-  test("every parameter can be asked for by name in every tool", () => {
-    for (const name of catalog.toolNames) {
-      const schema = inputSchemaOf(catalog.get(name)!) as { properties?: object } | null;
-      expect(parametersOf(schema).length).toBeGreaterThanOrEqual(
-        Object.keys(schema?.properties ?? {}).length,
-      );
-    }
+  test("a request body that takes nothing is not a parameter", () => {
+    const names = (tool: string) => parametersOf(inputSchemaOf(catalog.get(tool)!)).map((p) => p.name);
+    expect(names("list-live-streams")).not.toContain("request");
+    expect(names("asset-rename")).toContain("overwrite");
   });
 
   test("alternatives share a parameter only when it is the same", () => {
-    const { request } = (inputSchemaOf(catalog.get("visual-search-assets")!) as {
+    const { request } = (inputSchemaOf(catalog.get("visual-search-assets")!) as unknown as {
       properties: { request: { anyOf: { properties: Record<string, unknown> }[] } };
     }).properties;
     const [first, ...rest] = request.anyOf.map((a) => a.properties["threshold"]);

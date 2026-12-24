@@ -62,6 +62,15 @@ export class Policy {
     }
     this.select = options.select?.trim();
     const limit = Selection.parse(options.limit ?? "");
+    if (
+      limit.settings.qualities.length > 0 || limit.settings.parameterQualities.length > 0
+      || limit.url.some((c) => c.quality)
+    ) {
+      throw new SelectionError(
+        "invalid_component",
+        "A limit cannot set the quality of tool definitions.",
+      );
+    }
     const { flags, levels, anyLevel, formats } = limit.settings;
     if (formats.length > 0) {
       throw new SelectionError(
@@ -137,6 +146,7 @@ export class Policy {
       ...(requested.inlineSchemas !== undefined && this.allows(INLINE_SCHEMAS_FLAG)
         ? { inlineSchemas: requested.inlineSchemas }
         : {}),
+      ...(requested.quality ? { quality: requested.quality } : {}),
     };
   }
 

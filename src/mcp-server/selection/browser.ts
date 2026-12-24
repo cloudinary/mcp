@@ -40,6 +40,7 @@ export type ManifestTool = {
   module: string;
   subModule: string;
   tier: Tier;
+  parameters: string[];
   // Length of the input schema as JSON.
   schemaChars: number;
 };
@@ -71,6 +72,7 @@ export function catalogFrom(manifest: SelectionManifest): Catalog {
       tool.name,
       {
         name: tool.name,
+        parameters: tool.parameters,
         annotations: {
           readOnlyHint: tool.tier === "read",
           destructiveHint: tool.tier === "destructive",

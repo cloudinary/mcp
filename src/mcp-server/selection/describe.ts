@@ -5,7 +5,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { type AnyToolDefinition, type CatalogEntry, ToolCatalog } from "./catalog.js";
-import { inputSchemaOf } from "./dynamic.js";
+import { inputSchemaOf } from "./parameters.js";
 import { outputSchemaOf } from "./output.js";
 
 export const DESCRIBE_MCP_TOOL = "describe-mcp-tool";
