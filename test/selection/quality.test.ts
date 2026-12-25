@@ -111,15 +111,26 @@ describe("levels of a selection", () => {
     expect(level("/mcp/core/all,fl_dynamic,q_auto:eco", VIDEO)).toBe("eco");
   });
 
-  test("between two of the same kind the fuller wins, and no level counts as full", () => {
+  test("between two of the same kind the last wins, and no level is the one of the whole selection", () => {
     expect(level("/mcp/core,q_auto:eco/all,q_auto:best", CORE)).toBe("best");
-    expect(level("/mcp/core,q_auto:best/all,q_auto:eco", CORE)).toBe("best");
+    expect(level("/mcp/core,q_auto:best/all,q_auto:eco", CORE)).toBe("eco");
     expect(level("/mcp/core,q_auto:eco/all", CORE)).toBe("max");
+    expect(level("/mcp/all/core,q_auto:eco", CORE)).toBe("eco");
+    expect(level("/mcp/all/core,q_auto:eco", VIDEO)).toBe("max");
     expect(level("/mcp/core,q_auto:eco/op_upload-asset", CORE)).toBe("max");
+    expect(level("/mcp/core/assets,q_auto:eco", CORE)).toBe("eco");
+    expect(level("/mcp/core/assets,q_auto:eco", "list-collections")).toBe("max");
+    expect(level("/mcp/core/assets,q_auto:eco/q_auto", CORE)).toBe("eco");
+    expect(level("/mcp/core/assets,q_auto:eco/q_auto", "list-collections")).toBe("good");
+    expect(resolve("/mcp/assets,q_auto:eco/core")).toEqual(resolve("/mcp/core"));
+    expect(level("/mcp/assets,q_auto:eco/assets:upload,q_max", CORE)).toBe("max");
+    expect(level("/mcp/op_upload-asset,q_max/core,q_auto:eco", CORE)).toBe("max");
+    expect(level("/mcp/core,q_auto:eco", CORE, { "cloudinary-select": "core/assets,q_auto:low" })).toBe("low");
   });
 
-  test("between two of the same kind, complete descriptions are kept with the fuller level", () => {
-    expect(level("/mcp/core,q_auto:eco:description/all,q_auto", CORE)).toBe("good:description");
+  test("the last of the same kind also decides about complete descriptions", () => {
+    expect(level("/mcp/core,q_auto:eco:description/all,q_auto", CORE)).toBe("good");
+    expect(level("/mcp/core,q_auto/assets,q_auto:eco:description", CORE)).toBe("eco:description");
     expect(level("/mcp/core,q_auto:eco:description/all,q_auto", VIDEO)).toBe("good");
     expect(level("/mcp/core,q_auto:eco:description/all", CORE)).toBe("max");
     expect(level("/mcp/core/op_upload-asset,q_auto:low:description/q_auto", CORE)).toBe("low:description");

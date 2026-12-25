@@ -45,7 +45,7 @@ Start the HTTP server with `npx @cloudinary/mcp serve` (port 2718 by default) an
 
 You do not have to write a selection by hand.
 
-- **The server's home page.** `serve` has a configuration page at its root, `http://localhost:2718/`. Pick a preset, or switch whole modules, sub-modules and single tools between listed, on demand and off. The page writes the shortest URL that serves your choice, checks it with the server's own parser, and gives the configuration for each client. It also opens on an existing selection: `http://localhost:2718/#/mcp/core/video`.
+- **The server's home page.** `serve` has a configuration page at its root, `http://localhost:2718/`. Pick a preset, or switch whole modules, sub-modules and single tools between listed, on demand and off. Drag the steps under Context cost to set the [level](#definition-quality) of every tool, or the bars next to a module, sub-module or tool to set its own; a tool's details show what the model does not get as faded text. The page writes the shortest URL that serves your choice, checks it with the server's own parser, and gives the configuration for each client. It also opens on an existing selection: `http://localhost:2718/#/mcp/core/video`.
 - **The `configure-mcp` tool.** Ask the assistant which tools the connection has. The tool answers with the server URL, the listed tools and the tools found through search. A client that renders MCP Apps shows the same page inside the chat; any other client gets a link to it. The tools cannot be changed from the chat: copy the new URL or configuration into the client and reconnect. `configure-mcp` is listed in `all` and found through search in `default`.
 
 ## Where a selection comes from
@@ -284,6 +284,7 @@ The names follow [`q_auto` for images](https://cloudinary.com/documentation/imag
 | `/mcp/core/q_auto` | Every tool of the connection at `good` |
 | `/mcp/q_auto:eco` | The default, listed and dynamic tools, at `eco` |
 | `/mcp/core,q_auto:eco/all,fl_dynamic` | Only `core` is shortened |
+| `/mcp/core/assets,q_auto:eco` | `core`, with its `assets` tools at `eco` |
 | `/mcp/core/op_upload-asset,q_max/q_auto:eco` | `core` at `eco`, with `upload-asset` in full |
 | `/mcp/core/op_search-assets.expression,q_max/q_auto` | One parameter in full |
 | `/mcp/core/op_upload-asset.eager,q_auto:low` | One parameter hidden |
@@ -291,7 +292,7 @@ The names follow [`q_auto` for images](https://cloudinary.com/documentation/imag
 
 The most specific level wins: a parameter, then `op_<tool>` with its own `q_`, then a preset or module, then a `q_` in a component of its own.
 
-- A tool that two presets or modules serve gets the fuller of their levels, and its complete description if either has `:description`; a component without `q_` counts as the level of the whole selection. A tool that is both listed and dynamic gets the level of the component that lists it.
+- When two presets or modules serve a tool, the last one sets its level, and whether it keeps its complete description. One without `q_` sets the level of the whole selection, so `/mcp/assets,q_auto:eco/core` is the same as `/mcp/core`. A tool that is both listed and dynamic gets the level of the component that lists it.
 - Otherwise the last value wins, and a header wins over the URL at the same step only: `cloudinary-quality: max` undoes `/mcp/core/q_auto:eco`, but not `/mcp/core,q_auto:eco`.
 - `op_<tool>.<parameter>` needs a `q_` and never adds a tool. It takes the parameter's name alone: `eager`, and no `:description`.
 

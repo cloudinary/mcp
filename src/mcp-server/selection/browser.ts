@@ -26,6 +26,7 @@ export {
   type ComponentKind,
   isBlocked,
   pathOf,
+  qualityByModule,
   stateOf,
 } from "./builder.js";
 export {

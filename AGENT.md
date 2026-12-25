@@ -149,7 +149,7 @@ Each rule below was a deliberate choice. Read the reason before changing one. `T
 | `:description` follows the level, where `q_auto` for images takes `:sensitive` | It says what it adds. "Sensitive" next to a delete tool reads as a warning. |
 | Calls are checked against the complete schema | A level changes what the model reads, never what a tool accepts. |
 | A shortened tool refuses unknown parameters | A model that does not see every name is more likely to misspell one, and a dropped `overwrite` would overwrite. |
-| Between two presets or modules the fuller level wins | Nobody should lose text because a second component was added. |
+| Between two presets or modules the last one sets the level | `core/assets,q_auto:eco` can then shorten one module of a preset. Which tools are served does not depend on order. |
 | `op_<tool>.<parameter>` is a setting, not a component | It must not select a tool, or it would replace the default. |
 | A preset and a limit cannot carry a quality | It belongs to the connection, like the format. |
 | The common and always-full parameters are lists in `quality.ts` | The generated schemas have no place to mark them yet. A test checks that every name exists. |

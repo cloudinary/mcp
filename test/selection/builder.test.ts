@@ -107,6 +107,14 @@ describe("buildPath", () => {
       ["/mcp/core,q_auto:eco/all,fl_dynamic,q_auto:low", "/mcp/core,q_auto:eco/all,fl_dynamic/q_auto:low"],
       ["/mcp/core,q_auto:eco/all,fl_dynamic", "/mcp/core,q_auto:eco/all,fl_dynamic"],
       ["/mcp/core/op_upload-asset,q_auto:eco"],
+      ["/mcp/core/assets,q_auto:eco"],
+      ["/mcp/core/assets,q_auto:eco/q_auto"],
+      ["/mcp/core/assets:manage,q_auto:low/q_auto:eco"],
+      ["/mcp/core/assets,q_auto:eco/assets:manage,q_auto:low"],
+      ["/mcp/core/assets,q_auto:eco/op_upload-asset,q_auto:best"],
+      ["/mcp/assets,q_auto:eco/core", "/mcp/core"],
+      ["/mcp/all/m_video,q_auto:low"],
+      ["/mcp/core/all,fl_dynamic/m_video,fl_dynamic,q_auto:low", "/mcp/default/m_video,fl_dynamic,q_auto:low"],
       ["/mcp/core/op_upload-asset,q_max/q_auto:eco"],
       ["/mcp/core/op_search-assets.expression,q_auto:low"],
       ["/mcp/core/op_search-assets.expression,q_max/q_auto:eco"],
@@ -121,6 +129,29 @@ describe("buildPath", () => {
         expect(buildPath(manifest, stateOf(manifest, built.path)).path).toBe(built.path);
       });
     }
+
+    test("random levels of modules, sub-modules and tools", () => {
+      let seed = 11;
+      const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+      const modules = Object.values(manifest.modules);
+      for (let i = 0; i < 60; i++) {
+        const state = stateOf(manifest, ["/mcp", "/mcp/core", "/mcp/all", "/mcp/all/readonly"][i % 4]!);
+        state.quality = QUALITIES[next(QUALITIES.length)]!;
+        state.qualities = {};
+        for (let j = next(3); j >= 0; j--) {
+          const subs = Object.values(modules[next(modules.length)]!);
+          const tools = next(2) ? subs.flat() : subs[next(subs.length)]!;
+          const level = QUALITIES[next(QUALITIES.length)]!;
+          for (const n of tools) state.qualities[n] = { level };
+        }
+        const built = buildPath(manifest, state);
+        expect(built.verified).toBe(true);
+        const r = resolve(manifest, built.path);
+        expect(new Set(r.named)).toEqual(new Set(resolve(manifest, ["/mcp", "/mcp/core", "/mcp/all", "/mcp/all/readonly"][i % 4]!).named));
+        for (const n of r.tools) expect(r.quality?.[n]?.level ?? "max").toBe(state.qualities[n]?.level ?? state.quality);
+        expect(built.comps.length).toBeLessThan(12);
+      }
+    }, 30000);
 
     test("random levels, tool by tool", () => {
       let seed = 7;

@@ -259,7 +259,7 @@ export class Selection {
   }
 
   // Resolves the level of each tool: a parameter's or tool's own level, then the
-  // levels of the presets and modules that select it, then the one of the whole
+  // one of the last preset or module that selects it, then the one of the whole
   // selection. At the same step a header wins over the URL.
   private toolQualities(
     catalog: Catalog,
@@ -290,7 +290,7 @@ export class Selection {
       if (!mine.some((g) => g.quality)) return undefined;
       // Listed wins over dynamic and brings its own level.
       const listing = mine.filter((g) => !g.dynamic && g.part.named.has(name));
-      return fullest((listing.length > 0 ? listing : mine).map((g) => g.quality ?? fallback));
+      return (listing.length > 0 ? listing : mine).at(-1)!.quality ?? fallback;
     };
 
     const quality: Record<string, ToolQuality> = {};
@@ -335,21 +335,31 @@ export class Selection {
 }
 
 export type SharedQuality = {
-  // The level most of the tools have; full when absent.
+  // The level most of the tools, or of their groups, have; full when absent.
   quality?: Quality;
   // The tools that differ from it, or have parameters with a level of their own.
   qualities?: Record<string, ToolQuality>;
 };
 
+// Returns the most common level; the fuller one wins a tie.
+function mostCommon(levels: Quality[]): Quality {
+  const count = (q: Quality) => levels.filter((level) => level === q).length;
+  return [...QUALITIES].reverse().reduce((a, b) => count(b) > count(a) ? b : a);
+}
+
 // Splits the levels of some tools into the most common one and the rest.
+// With groups, the level most groups have, so one large group does not decide for all.
 export function sharedQuality(
   tools: string[],
   quality: Record<string, ToolQuality> = {},
+  groupOf: (tool: string) => string = () => "",
 ): SharedQuality {
-  const levels = tools.map((name) => quality[name]?.level ?? DEFAULT_QUALITY);
-  const count = (q: Quality) => levels.filter((level) => level === q).length;
-  // Fullest first, so the fuller level wins a tie.
-  const shared = [...QUALITIES].reverse().reduce((a, b) => count(b) > count(a) ? b : a);
+  const groups = new Map<string, Quality[]>();
+  for (const name of tools) {
+    const group = groupOf(name);
+    groups.set(group, [...(groups.get(group) ?? []), quality[name]?.level ?? DEFAULT_QUALITY]);
+  }
+  const shared = mostCommon([...groups.values()].map(mostCommon));
   const own = tools.map((name) => [name, quality[name] ?? { level: DEFAULT_QUALITY }] as const)
     .filter(([, q]) => q.level !== shared || q.parameters);
   return {
@@ -617,12 +627,6 @@ function findParameter(
     );
   }
   return [name, known];
-}
-
-// Returns the highest of some levels, with complete descriptions if any of them has those.
-function fullest(qualities: Quality[]): Quality {
-  const level = LEVELS[Math.max(...qualities.map((q) => LEVELS.indexOf(levelOf(q))))]!;
-  return qualityOf(level, qualities.some(hasDescription));
 }
 
 function readBoolean(name: string, value: string | null): boolean {

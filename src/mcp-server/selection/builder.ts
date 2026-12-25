@@ -69,6 +69,7 @@ type Context = {
   manifest: SelectionManifest;
   allNames: string[];
   tierOf: Map<string, string>;
+  moduleOf: Map<string, string>;
   presetNames: string[];
   presetSets: Record<string, PresetSet>;
 };
@@ -87,6 +88,7 @@ function contextOf(manifest: SelectionManifest): Context {
       manifest,
       allNames: manifest.tools.map((t) => t.name),
       tierOf: new Map(manifest.tools.map((t) => [t.name, t.tier])),
+      moduleOf: new Map(manifest.tools.map((t) => [t.name, t.module])),
       presetNames,
       presetSets: Object.fromEntries(presetNames.map((p) => {
         const r = resolve(manifest, "/mcp/t_" + p);
@@ -181,12 +183,13 @@ const wantedQuality = (state: BuilderState, name: string): ToolQuality =>
   state.qualities?.[name] ?? { level: state.quality ?? "max" };
 
 // Adds the levels of the state to components that serve the wanted tools.
-function withLevels(manifest: SelectionManifest, comps: Component[], globalCount: number, wantL: Set<string>, wantD: Set<string>, state: BuilderState, dyn: string): Component[] {
+// Without shared, the given components stay at the level of the whole selection.
+function withLevels(manifest: SelectionManifest, comps: Component[], globalCount: number, wantL: Set<string>, wantD: Set<string>, state: BuilderState, dyn: string, shared: boolean): Component[] {
   if (!state.qualities) return comps;
   const wanted = (name: string) => wantedQuality(state, name).level;
   const whole = state.quality ?? "max";
   const out = comps.slice(0, comps.length - globalCount).map((c) => {
-    if (c.kind === "filter") return c;
+    if (c.kind === "filter" || !shared) return c;
     const r = resolve(manifest, "/mcp/" + c.text);
     const mine = [...r.named.filter((n) => wantL.has(n)), ...r.dynamic.filter((n) => wantD.has(n))];
     const level = sharedQuality(mine, Object.fromEntries(mine.map((n) => [n, { level: wanted(n) }]))).quality ?? "max";
@@ -194,13 +197,41 @@ function withLevels(manifest: SelectionManifest, comps: Component[], globalCount
       : { ...c, text: `${c.text},q_${qualityValue(level)}`, say: `${c.say} Definitions: ${qualityText(level)}.` };
   });
   const rest = comps.slice(comps.length - globalCount);
-  let served;
-  try { served = resolve(manifest, pathOf([...out, ...rest])).quality; } catch { return comps; }
+  let served: Record<string, ToolQuality> | undefined;
+  const read = () => {
+    try { served = resolve(manifest, pathOf([...out, ...rest])).quality; return true; } catch { return false; }
+  };
+  const differs = (name: string) => (served?.[name]?.level ?? "max") !== wanted(name);
+  if (!read()) return comps;
+  // Modules, then sub-modules, named again with the level most of their tools have.
+  const listable = (n: string) => wantL.has(n) || isBlocked(manifest, state, n);
+  const { presetNames } = contextOf(manifest);
+  const modules = Object.entries(manifest.modules);
+  const units = [
+    modules.map(([m, subs]) => ({ text: presetNames.includes(m) ? "m_" + m : m, tools: Object.values(subs).flat() })),
+    modules.flatMap(([m, subs]) => Object.entries(subs).map(([sub, tools]) => ({ text: `${m}:${sub}`, tools }))),
+  ];
+  for (const parts of units) {
+    for (const [names, suffix, kind, allowed] of [
+      [wantL, "", "listed", listable],
+      [wantD, "," + dyn, "demand", (n: string) => listable(n) || wantD.has(n)],
+    ] as const) {
+      for (const { text, tools } of parts) {
+        const mine = tools.filter((n) => names.has(n));
+        if (!mine.some(differs) || !tools.every(allowed)) continue;
+        const level = sharedQuality(mine, Object.fromEntries(mine.map((n) => [n, { level: wanted(n) }]))).quality ?? "max";
+        // Worth it when it takes fewer components than naming the tools.
+        if (1 + mine.filter((n) => wanted(n) !== level).length >= mine.filter(differs).length) continue;
+        out.push({ text: `${text}${suffix},q_${qualityValue(level)}`, kind, tools: mine, say: `The definitions of ${text}: ${qualityText(level)}.` });
+      }
+    }
+    if (!read()) return comps;
+  }
   // Tools and parameters that differ from the component that serves them.
   for (const [names, suffix, kind] of [[wantL, "", "listed"], [wantD, "," + dyn, "demand"]] as const) {
     for (const n of names) {
       const { level, parameters = {} } = wantedQuality(state, n);
-      if ((served?.[n]?.level ?? "max") !== level) out.push({ text: `op_${n}${suffix},q_${qualityValue(level)}`, kind, tools: [n], say: `The tool ${n}: ${qualityText(level)}.` });
+      if (differs(n)) out.push({ text: `op_${n}${suffix},q_${qualityValue(level)}`, kind, tools: [n], say: `The tool ${n}: ${qualityText(level)}.` });
       for (const [p, q] of Object.entries(parameters)) out.push({ text: `op_${n}.${p},q_${qualityValue(q)}`, kind: "option", say: `The parameter ${p} of ${n} is shown at ${qualityValue(q)}.` });
     }
   }
@@ -231,7 +262,7 @@ export function buildPath(manifest: SelectionManifest, state: BuilderState): Bui
   if (wantL.size + wantD.size === 0) return { ...done([], false), empty: true };
 
   const dyn = "fl_dynamic" + (state.level === 2 ? "" : ":" + state.level);
-  const leveled = (comps: Component[]) => withLevels(manifest, comps, g.length, wantL, wantD, state, dyn);
+  const leveled = (comps: Component[], shared = true) => withLevels(manifest, comps, g.length, wantL, wantD, state, dyn, shared);
   const candidates: Component[][] = [];
 
   // One preset, or nothing at all.
@@ -241,9 +272,9 @@ export function buildPath(manifest: SelectionManifest, state: BuilderState): Bui
     const comps: Component[] = [...(set ? [{ text: p, kind: (set.dynamic.size ? "demand" : "listed") as ComponentKind, tools: [...set.named, ...set.dynamic], say: `The ${p} preset.` }] : []), ...g];
     const path = leveled(comps);
     if (!serves(manifest, pathOf(path), wantL, wantD, state)) continue;
-    // With tools at levels of their own, another selection may be shorter.
-    if (!path.some((c) => /^op_[^.]*$/.test(c.text))) return done(path, true, path.length === 0);
-    candidates.push(path);
+    // With modules or tools at levels of their own, another selection may be shorter.
+    if (!path.slice(comps.length - g.length).some((c) => !/^(op_[^.,]*\.|q_|f_|fl_|readonly$|-)/.test(c.text))) return done(path, true, path.length === 0);
+    candidates.push(path, leveled(comps, false));
   }
 
   // Whole modules, sub-modules or tools that hold the given tools and nothing outside "allowed".
@@ -306,6 +337,7 @@ export function buildPath(manifest: SelectionManifest, state: BuilderState): Bui
     const extra = new Set([...served.named, ...served.dynamic].filter((n) => off.has(n) && !free.has(n)));
     comps.push(...units(extra, off).map((c) => ({ text: "-" + c.text, kind: "filter" as ComponentKind, say: `Removes ${c.say}.` })));
     candidates.push(leveled([...comps, ...g]));
+    if (state.qualities) candidates.push(leveled([...comps, ...g], false));
   }
   // Drops components that change nothing.
   const prune = (comps: Component[]): Component[] => {
@@ -339,6 +371,12 @@ export function buildPath(manifest: SelectionManifest, state: BuilderState): Bui
 const isReadonly = (c: string) => ["readonly", "x_write", "-write"].includes(c.toLowerCase());
 const isNoDestructive = (c: string) => ["x_destructive", "-destructive"].includes(c.toLowerCase());
 
+// The level most modules have, and the tools that differ from it.
+export function qualityByModule(manifest: SelectionManifest, tools: string[], quality?: Record<string, ToolQuality>): SharedQuality {
+  const { moduleOf } = contextOf(manifest);
+  return sharedQuality(tools, quality, (name) => moduleOf.get(name) ?? "");
+}
+
 // Reads a server path into a builder state through the server's own parser; throws on an invalid path.
 // A filter in a component of its own becomes a switch; the tools are read without it.
 export function stateOf(manifest: SelectionManifest, path: string): BuilderState {
@@ -363,6 +401,6 @@ export function stateOf(manifest: SelectionManifest, path: string): BuilderState
     inline: r.inlineSchemas === DEFAULT_INLINE_SCHEMAS || (r.inlineSchemas ?? false),
     outs: r.features.includes("output_schemas"),
     ...(r.public ? { public: true } : {}),
-    ...sharedQuality(r.tools, r.quality),
+    ...qualityByModule(manifest, r.tools, r.quality),
   };
 }
