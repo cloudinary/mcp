@@ -222,7 +222,7 @@ function withLevels(manifest: SelectionManifest, comps: Component[], globalCount
         const level = sharedQuality(mine, Object.fromEntries(mine.map((n) => [n, { level: wanted(n) }]))).quality ?? "max";
         // Worth it when it takes fewer components than naming the tools.
         if (1 + mine.filter((n) => wanted(n) !== level).length >= mine.filter(differs).length) continue;
-        out.push({ text: `${text}${suffix},q_${qualityValue(level)}`, kind, tools: mine, say: `The definitions of ${text}: ${qualityText(level)}.` });
+        out.push({ text: `${text}${suffix}${level === whole ? "" : `,q_${qualityValue(level)}`}`, kind, tools: mine, say: `The definitions of ${text}: ${qualityText(level)}.` });
       }
     }
     if (!read()) return comps;

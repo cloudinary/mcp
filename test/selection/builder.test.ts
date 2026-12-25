@@ -91,6 +91,11 @@ describe("buildPath", () => {
     }
   });
 
+  test("a module at the level of every tool is written without its own q_", () => {
+    const path = "/mcp/video/collections/q_auto:eco";
+    expect(buildPath(manifest, { ...stateOf(manifest, path), qualities: {} }).path).toBe(path);
+  });
+
   describe("a pasted path keeps every q_", () => {
     // What each path is written back as; the same path when there is one value.
     for (const [given, written = given] of [
