@@ -10,7 +10,7 @@ import {
   FULL_PARAMETERS,
   unknownArguments,
 } from "../../src/mcp-server/selection/quality.ts";
-import type { Quality, ToolQuality } from "../../src/mcp-server/selection/selection.ts";
+import { LEVELS, type Quality, type ToolQuality } from "../../src/mcp-server/selection/selection.ts";
 import {
   createPolicy,
   createServerForRequest,
@@ -62,6 +62,11 @@ describe("levels of a selection", () => {
       ["auto:good", "good"],
       ["auto:eco", "eco"],
       ["AUTO:LOW", "low"],
+      ["auto:description", "good:description"],
+      ["auto:good:description", "good:description"],
+      ["auto:best:description", "best:description"],
+      ["auto:eco:description", "eco:description"],
+      ["AUTO:LOW:Description", "low:description"],
     ];
     for (const [value, expected] of values) {
       expect(level(`/mcp/core/q_${value}`, CORE)).toBe(expected);
@@ -71,10 +76,11 @@ describe("levels of a selection", () => {
   });
 
   test("any other value is an error that lists the valid ones, without auto:max", () => {
-    for (const value of ["80", "100", "auto:80", "eco", "auto:", "max:eco", "auto:eco:x"]) {
+    for (const value of ["80", "100", "auto:80", "eco", "auto:", "max:eco", "auto:eco:x", "max:description", "auto:max:description", "description", "auto:description:eco", "auto:eco:descriptions"]) {
       const error = errorOf(() => resolve(`/mcp/core/q_${value}`));
       expect(error.code).toBe("invalid_value");
-      expect(error.valid).toEqual(["max", "auto", "auto:best", "auto:good", "auto:eco", "auto:low"]);
+      const values = ["auto", "auto:best", "auto:good", "auto:eco", "auto:low"];
+      expect(error.valid).toEqual(["max", ...values, ...values.map((v) => `${v}:description`)]);
     }
   });
 
@@ -110,6 +116,13 @@ describe("levels of a selection", () => {
     expect(level("/mcp/core,q_auto:best/all,q_auto:eco", CORE)).toBe("best");
     expect(level("/mcp/core,q_auto:eco/all", CORE)).toBe("max");
     expect(level("/mcp/core,q_auto:eco/op_upload-asset", CORE)).toBe("max");
+  });
+
+  test("between two of the same kind, complete descriptions are kept with the fuller level", () => {
+    expect(level("/mcp/core,q_auto:eco:description/all,q_auto", CORE)).toBe("good:description");
+    expect(level("/mcp/core,q_auto:eco:description/all,q_auto", VIDEO)).toBe("good");
+    expect(level("/mcp/core,q_auto:eco:description/all", CORE)).toBe("max");
+    expect(level("/mcp/core/op_upload-asset,q_auto:low:description/q_auto", CORE)).toBe("low:description");
   });
 
   test("a tool's own level wins both ways, and the last one given wins", () => {
@@ -178,6 +191,7 @@ describe("the level of one parameter", () => {
       "op_search-assets.expression",
       "op_search-assets.expression,fl_dynamic,q_max",
       "op_search-assets.expression,x_video,q_max",
+      "op_search-assets.expression,q_auto:eco:description",
     ]) {
       expect(errorOf(() => resolve(`/mcp/${path}`)).message).toContain("It needs a q_ value");
     }
@@ -367,6 +381,39 @@ describe("served definitions", () => {
     }
   });
 
+  test("with :description, listed and dynamic descriptions are complete and the parameters stay at the level", async () => {
+    const full = new Map((await serve("/mcp/all").list()).map((t) => [t.name, t.description.trim()]));
+    for (const plain of LEVELS.filter((l) => l !== "max")) {
+      const [short, described] = await Promise.all(["", ":description"].map((end) => serve(`/mcp/all/q_auto:${plain}${end}`).list()));
+      for (const [i, tool] of described!.entries()) {
+        const { description, ...rest } = tool;
+        const { description: _d, ...shortRest } = short![i]!;
+        expect(rest).toEqual(shortRest);
+        if (tool.name === "describe_tool") continue;
+        // The choice between parameters is a note, not a part of the description.
+        const choice = choiceOf(entry(tool.name));
+        expect(description).toStartWith(full.get(tool.name)!.replace(choice ? `\n\n${choice}` : "", ""));
+        expect(description).toEndWith("\n\nFull parameters: describe_tool.");
+        if (choice && plain !== "low") expect(description).toContain(choice);
+      }
+    }
+  }, 30000);
+
+  test("describe_tool and inline schemas follow :description, and search results without a schema do not", async () => {
+    const PERMANENT = "Permanently deletes the specified metadata field and all its associated data.";
+    for (const value of ["auto", "auto:eco", "auto:low"]) {
+      for (const [end, complete] of [["", false], [":description", true]] as const) {
+        const path = `/mcp/all/fl_dynamic/q_${value}${end}`;
+        const described = await serve(path).call("describe_tool", { tools: [{ name: "delete-metadata-field" }] });
+        expect(described.text.includes(PERMANENT)).toBe(complete);
+        expect(JSON.parse(described.text)[0].input_schema.properties).toHaveProperty("external_id");
+        const search = (p: string) => serve(p).call("search_tools", { search_terms: ["delete-metadata-field"] });
+        expect((await search(`${path}/fl_inline_schemas:1`)).text.includes(PERMANENT)).toBe(complete);
+        expect((await search(path)).text).not.toContain(PERMANENT);
+      }
+    }
+  });
+
   test("without a level nothing changes", async () => {
     expect(await serve("/mcp/core/q_max").list()).toEqual(await serve("/mcp/core").list());
     expect(serve("/mcp/core").instructions).not.toContain("short definitions");
@@ -404,14 +451,22 @@ describe("served definitions", () => {
     JSON.parse((await serve(path).call("describe_tool", { tools })).text) as Described[];
   const names = (d: Described) => shownIn(d.input_schema).map(([name]) => name);
 
-  test("a listed tool is described in full, or as eco when it is at low", async () => {
-    const [full] = await describeWith("/mcp/core/q_auto:eco", [{ name: "asset-rename" }]);
+  test("a listed tool is described above its level in the list", async () => {
+    const [full] = await describeWith("/mcp/core/q_auto", [{ name: "asset-rename" }]);
     expect(full).toEqual({
       name: "asset-rename",
       description: entry("asset-rename").def.description,
       call: "directly",
       input_schema: inputSchemaOf(entry("asset-rename"))!,
     });
+    for (const value of ["eco", "eco:description"]) {
+      const path = `/mcp/core/q_auto:${value}`;
+      const [byDefault, good, max] = await Promise.all([undefined, "auto:good", "max"].map(async (quality) =>
+        (await describeWith(path, [{ name: "asset-rename", quality }]))[0]));
+      expect(byDefault).toEqual(good!);
+      expect(names(byDefault!)).toHaveLength(11);
+      expect(max).toEqual(full!);
+    }
     const [low] = await describeWith("/mcp/core/q_auto:low", [{ name: "asset-rename" }]);
     expect(names(low!)).toEqual(["resource_type", "from_public_id", "to_public_id"]);
   });

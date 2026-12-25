@@ -7,7 +7,10 @@ import {
   DEFAULT_INLINE_SCHEMAS,
   type DynamicLevel,
   type Format,
+  hasDescription,
   type InlineSchemas,
+  type Level,
+  levelOf,
   type Quality,
   qualityValue,
   type SharedQuality,
@@ -107,13 +110,17 @@ export function isBlocked(manifest: SelectionManifest, state: BuilderState, name
   return (state.readonly && tier !== "read") || (state.noDestructive && tier === "destructive");
 }
 
-const QUALITY_TEXT: Record<Quality, string> = {
+const LEVEL_TEXT: Record<Level, string> = {
   max: "complete",
   best: "every parameter, with the first sentence of its text",
   good: "every parameter, with a sentence only where the model writes free text",
   eco: "mandatory and common parameters",
   low: "name and summary",
 };
+const qualityText = (q: Quality): string =>
+  !hasDescription(q) ? LEVEL_TEXT[levelOf(q)]
+    : levelOf(q) === "low" ? "name and complete description"
+    : `complete description, and ${LEVEL_TEXT[levelOf(q)]}`;
 
 // Trailing components that apply to the whole selection.
 function globals(state: BuilderState): Component[] {
@@ -128,7 +135,7 @@ function globals(state: BuilderState): Component[] {
   ].filter((f): f is string[] => f !== null);
   if (flags.length > 0) g.push({ text: "fl_" + flags.map((f) => f[0]).join("."), kind: "option", say: flags.map((f) => f[1]).join(" ") });
   if (state.format !== "json") g.push({ text: "f_" + state.format, kind: "option", say: state.format === "csv" ? "List results are returned as CSV." : "List results are returned as CSV when that is smaller." });
-  if (state.quality && state.quality !== "max") g.push({ text: "q_" + qualityValue(state.quality), kind: "option", say: `Tool definitions: ${QUALITY_TEXT[state.quality]}.` });
+  if (state.quality && state.quality !== "max") g.push({ text: "q_" + qualityValue(state.quality), kind: "option", say: `Tool definitions: ${qualityText(state.quality)}.` });
   return g;
 }
 
@@ -184,7 +191,7 @@ function withLevels(manifest: SelectionManifest, comps: Component[], globalCount
     const mine = [...r.named.filter((n) => wantL.has(n)), ...r.dynamic.filter((n) => wantD.has(n))];
     const level = sharedQuality(mine, Object.fromEntries(mine.map((n) => [n, { level: wanted(n) }]))).quality ?? "max";
     return mine.length === 0 || level === whole ? c
-      : { ...c, text: `${c.text},q_${qualityValue(level)}`, say: `${c.say} Definitions: ${QUALITY_TEXT[level]}.` };
+      : { ...c, text: `${c.text},q_${qualityValue(level)}`, say: `${c.say} Definitions: ${qualityText(level)}.` };
   });
   const rest = comps.slice(comps.length - globalCount);
   let served;
@@ -193,7 +200,7 @@ function withLevels(manifest: SelectionManifest, comps: Component[], globalCount
   for (const [names, suffix, kind] of [[wantL, "", "listed"], [wantD, "," + dyn, "demand"]] as const) {
     for (const n of names) {
       const { level, parameters = {} } = wantedQuality(state, n);
-      if ((served?.[n]?.level ?? "max") !== level) out.push({ text: `op_${n}${suffix},q_${qualityValue(level)}`, kind, tools: [n], say: `The tool ${n}: ${QUALITY_TEXT[level]}.` });
+      if ((served?.[n]?.level ?? "max") !== level) out.push({ text: `op_${n}${suffix},q_${qualityValue(level)}`, kind, tools: [n], say: `The tool ${n}: ${qualityText(level)}.` });
       for (const [p, q] of Object.entries(parameters)) out.push({ text: `op_${n}.${p},q_${qualityValue(q)}`, kind: "option", say: `The parameter ${p} of ${n} is shown at ${qualityValue(q)}.` });
     }
   }

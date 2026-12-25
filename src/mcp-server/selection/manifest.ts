@@ -36,7 +36,7 @@ export function buildManifest(
       parameters: catalog.parameterNames(name),
       sizes: Object.fromEntries(QUALITIES.map((level) => {
         const { description, inputSchema } = definitionOf(entry, { level });
-        const text = level === "max" ? description : listedDescription(description, describeCall(DEFAULT_DYNAMIC_LEVEL));
+        const text = level === "max" ? description : listedDescription(description, level, describeCall(DEFAULT_DYNAMIC_LEVEL));
         return [level, [text.length, JSON.stringify(inputSchema ?? {}).length]];
       })) as Record<Quality, [number, number]>,
     };

@@ -44,6 +44,7 @@ describe("requestForms", () => {
       query: "?preset=core&quality=auto:eco",
       headers: { "cloudinary-preset": "core", "cloudinary-quality": "auto:eco" },
     });
+    expect(requestForms(manifest, "/mcp/core/q_auto:eco:description")?.query).toBe("?preset=core&quality=auto:eco:description");
     expect(requestForms(manifest, "/mcp/core,q_auto:eco/op_search-assets.expression,q_max")?.query)
       .toBe("?select=core,q_auto:eco/op_search-assets.expression,q_max");
   });

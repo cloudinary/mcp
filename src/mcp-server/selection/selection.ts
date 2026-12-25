@@ -28,13 +28,21 @@ export type DynamicLevel = 1 | 2 | 3;
 export type Format = "json" | "csv" | "auto";
 
 // How much of a tool or parameter definition is shown, from least to most.
-export const QUALITIES = ["low", "eco", "good", "best", "max"] as const;
-export type Quality = typeof QUALITIES[number];
+export const LEVELS = ["low", "eco", "good", "best", "max"] as const;
+export type Level = typeof LEVELS[number];
+const DESCRIPTION = ":description";
+// A level, or a level with the complete tool description.
+export type Quality = Level | `${Exclude<Level, "max">}${typeof DESCRIPTION}`;
+export const levelOf = (q: Quality): Level => q.split(":")[0] as Level;
+export const hasDescription = (q: Quality): boolean => q.endsWith(DESCRIPTION);
+export const qualityOf = (level: Level, description: boolean): Quality =>
+  description && level !== "max" ? `${level}${DESCRIPTION}` : level;
+export const QUALITIES: Quality[] = LEVELS.flatMap((level) => [...new Set([level, qualityOf(level, true)])]);
 
 export type ToolQuality = {
   level: Quality;
   // Parameters with a level of their own, by name.
-  parameters?: Record<string, Quality>;
+  parameters?: Record<string, Level>;
 };
 
 // How many of the best search results carry their input schema.
@@ -60,7 +68,7 @@ export type Component = {
 export type ParameterQuality = {
   tool: string;
   parameter: string;
-  quality: Quality;
+  quality: Level;
 };
 
 // What a request asks for besides tools, each list in the order given.
@@ -135,17 +143,25 @@ export const FORMATS: Format[] = ["json", "csv", "auto"];
 const DEFAULT_FORMAT: Format = "json";
 const DEFAULT_QUALITY: Quality = "max";
 // What a bare q_auto means.
-const DEFAULT_AUTO_QUALITY: Quality = "good";
+const DEFAULT_AUTO_QUALITY: Level = "good";
 const AUTO_QUALITY = "auto";
-export const QUALITY_VALUES = [
+const LEVEL_VALUES = [
   "max",
   AUTO_QUALITY,
-  ...[...QUALITIES].reverse().filter((q) => q !== "max").map((q) => `${AUTO_QUALITY}:${q}`),
+  ...[...LEVELS].reverse().filter((q) => q !== "max").map((q) => `${AUTO_QUALITY}:${q}`),
+];
+export const QUALITY_VALUES = [
+  ...LEVEL_VALUES,
+  ...LEVEL_VALUES.filter((value) => value !== "max").map((value) => value + DESCRIPTION),
 ];
 
 // Returns the value of a q_ item or ?quality= for a level.
-export const qualityValue = (q: Quality): string =>
-  q === DEFAULT_QUALITY ? q : q === DEFAULT_AUTO_QUALITY ? AUTO_QUALITY : `${AUTO_QUALITY}:${q}`;
+export function qualityValue(q: Quality): string {
+  if (q === DEFAULT_QUALITY) return q;
+  const level = levelOf(q);
+  return (level === DEFAULT_AUTO_QUALITY ? AUTO_QUALITY : `${AUTO_QUALITY}:${level}`)
+    + (hasDescription(q) ? DESCRIPTION : "");
+}
 
 export const DEFAULT_INLINE_SCHEMAS = 5;
 const ALL_RESULTS = "all";
@@ -238,14 +254,14 @@ export class Selection {
       format: this.settings.formats.at(-1) ?? DEFAULT_FORMAT,
       features: FEATURE_FLAGS.filter((flag) => flags.has(flag)),
       ...inlineSchemasOf(this.settings),
-      ...this.qualityOf(catalog, tools),
+      ...this.toolQualities(catalog, tools),
     };
   }
 
   // Resolves the level of each tool: a parameter's or tool's own level, then the
   // levels of the presets and modules that select it, then the one of the whole
   // selection. At the same step a header wins over the URL.
-  private qualityOf(
+  private toolQualities(
     catalog: Catalog,
     tools: string[],
   ): Pick<ResolvedSelection, "quality"> {
@@ -257,7 +273,7 @@ export class Selection {
     for (const { action, quality } of [...this.url, ...this.header].filter(isTool)) {
       own.set(catalog.findTool(action!.value)!, quality!);
     }
-    const parameters = new Map<string, Record<string, Quality>>();
+    const parameters = new Map<string, Record<string, Level>>();
     for (const { tool, parameter, quality } of parameterQualities) {
       const [name, known] = findParameter(catalog, tool, parameter);
       parameters.set(name, { ...parameters.get(name), [known]: quality });
@@ -537,13 +553,11 @@ function readFormat(value: string): Format {
   return format;
 }
 
-// Reads "max", "auto" or "auto:level".
+// Reads "max", "auto" or "auto:level", the last two also with ":description".
 export function readQuality(value: string): Quality {
   const text = normalize(value);
-  if (text === AUTO_QUALITY) return DEFAULT_AUTO_QUALITY;
   // auto:max is accepted and never shown.
-  const known = QUALITIES.find((q) => text === `${AUTO_QUALITY}:${q}`)
-    ?? (text === "max" ? text : undefined);
+  const known = QUALITIES.find((q) => text === qualityValue(q) || text === `${AUTO_QUALITY}:${q}`);
   if (known) return known;
   throw new SelectionError(
     "invalid_value",
@@ -568,15 +582,15 @@ function parameterQuality(
   text: string,
   { quality, dynamic, excludes }: Component,
 ): ParameterQuality {
-  if (!quality || dynamic || excludes.length > 0) {
+  if (!quality || hasDescription(quality) || dynamic || excludes.length > 0) {
     throw new SelectionError(
       "invalid_component",
-      `"op_${text}" sets how much of one parameter is shown. It needs a q_ value and takes no exclude or ${DYNAMIC_FLAG} flag, for example op_${text},q_max.`,
-      QUALITY_VALUES.map((value) => `q_${value}`),
+      `"op_${text}" sets how much of one parameter is shown. It needs a q_ value without ${DESCRIPTION} and takes no exclude or ${DYNAMIC_FLAG} flag, for example op_${text},q_max.`,
+      LEVEL_VALUES.map((value) => `q_${value}`),
     );
   }
   const dot = text.indexOf(".");
-  return { tool: text.slice(0, dot), parameter: text.slice(dot + 1), quality };
+  return { tool: text.slice(0, dot), parameter: text.slice(dot + 1), quality: levelOf(quality) };
 }
 
 // Returns the names of a tool and of one of its parameters, as the catalog has them.
@@ -605,8 +619,10 @@ function findParameter(
   return [name, known];
 }
 
+// Returns the highest of some levels, with complete descriptions if any of them has those.
 function fullest(qualities: Quality[]): Quality {
-  return QUALITIES[Math.max(...qualities.map((q) => QUALITIES.indexOf(q)))]!;
+  const level = LEVELS[Math.max(...qualities.map((q) => LEVELS.indexOf(levelOf(q))))]!;
+  return qualityOf(level, qualities.some(hasDescription));
 }
 
 function readBoolean(name: string, value: string | null): boolean {

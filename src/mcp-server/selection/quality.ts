@@ -18,7 +18,7 @@ import {
   propertiesOf,
   wrappedObjects,
 } from "./parameters.js";
-import type { Quality, ToolQuality } from "./selection.js";
+import { hasDescription, type Level, levelOf, type Quality, type ToolQuality } from "./selection.js";
 
 const UPLOAD_PARAMETERS = [
   "public_id",
@@ -36,7 +36,7 @@ export const COMMON_PARAMETERS: Record<string, string[]> = {
   "upload-asset": UPLOAD_PARAMETERS,
   "sign-upload": UPLOAD_PARAMETERS,
   "asset-update": ["asset_folder", "display_name", "context", "tags"],
-  "search-assets": ["expression", "fields"],
+  "search-assets": ["expression", "fields", "max_results", "sort_by"],
   "delete-asset": ["invalidate"],
   "list-images": ["fields", "type", "prefix", "public_ids"],
   "manage-asset-tags": ["tags"],
@@ -99,7 +99,7 @@ function isNoise(key: string, value: unknown): boolean {
 }
 
 // Removes the noise from a schema and shortens its descriptions.
-function shorten(schema: JsonSchema, level: Quality): JsonSchema {
+function shorten(schema: JsonSchema, level: Level): JsonSchema {
   const visit = (value: unknown): unknown =>
     Array.isArray(value)
       ? value.map(visit)
@@ -125,8 +125,11 @@ function shorten(schema: JsonSchema, level: Quality): JsonSchema {
 const lists = (list: string[] | undefined, name: string) =>
   list?.some((item) => normalize(item) === normalize(name)) ?? false;
 
+// The part of a quality that is about parameters.
+type ParameterLevels = Omit<ToolQuality, "level"> & { level: Level };
+
 // Returns the level one parameter is shown at.
-function parameterLevel(tool: string, name: string, quality: ToolQuality): Quality {
+function parameterLevel(tool: string, name: string, quality: ParameterLevels): Level {
   const own = quality.parameters?.[name];
   if (own) return own;
   return quality.level !== "low" && lists(FULL_PARAMETERS[tool], name)
@@ -135,7 +138,7 @@ function parameterLevel(tool: string, name: string, quality: ToolQuality): Quali
 }
 
 // Returns a parameter's schema at a level.
-function showParameter(schema: JsonSchema, level: Quality): JsonSchema {
+function showParameter(schema: JsonSchema, level: Level): JsonSchema {
   return level === "max" ? schema : shorten(schema, level);
 }
 
@@ -157,7 +160,7 @@ function usedDefs(schema: unknown, defs: Record<string, JsonSchema>): Record<str
 function shortSchema(
   entry: CatalogEntry,
   schema: JsonSchema,
-  quality: ToolQuality,
+  quality: ParameterLevels,
 ): { inputSchema: JsonSchema; hidden: Parameter[] } {
   const tool = entry.def.name;
   const choices = choicesOf(entry).flat();
@@ -248,16 +251,17 @@ export function definitionOf(entry: CatalogEntry, quality: ToolQuality): Definit
   const known = cached?.get(quality.level);
   if (known) return known;
 
+  const level = levelOf(quality.level);
   const { inputSchema, hidden } = schema
-    ? shortSchema(entry, schema, quality)
+    ? shortSchema(entry, schema, { ...quality, level })
     : { inputSchema: null, hidden: [] };
-  const text = quality.level === "max" ? description.trim() : summary(description);
+  // At low a tool has no text about its parameters.
+  const notes = level === "low" ? [] : [...(choice ? [choice] : []), ...hiddenText(hidden)];
+  const text = level === "max" || hasDescription(quality.level) ? description.trim() : summary(description);
   const definition = {
-    description: [
-      /[.!?]$/.test(text) ? text : `${text}.`,
-      // At low the tool is only its name and summary.
-      ...(quality.level === "low" ? [] : [...(choice ? [choice] : []), ...hiddenText(hidden)]),
-    ].join(" "),
+    description: hasDescription(quality.level)
+      ? [text, ...(notes.length > 0 ? [notes.join(" ")] : [])].join("\n\n")
+      : [/[.!?]$/.test(text) ? text : `${text}.`, ...notes].join(" "),
     inputSchema,
   };
   if (cached && args) definitions.set(args, cached.set(quality.level, definition));
@@ -265,7 +269,7 @@ export function definitionOf(entry: CatalogEntry, quality: ToolQuality): Definit
 }
 
 // Returns the schema of one parameter that was asked for by name, so never hidden.
-export function parameterSchemaOf(tool: string, { name, schema }: Parameter, level: Quality): JsonSchema {
+export function parameterSchemaOf(tool: string, { name, schema }: Parameter, level: Level): JsonSchema {
   const shown = parameterLevel(tool, name, { level });
   return showParameter(schema, shown);
 }
@@ -325,8 +329,8 @@ export async function validateArguments(
 }
 
 // Returns the description of a shortened listed tool.
-export function listedDescription(description: string, describeWith: string): string {
-  return `${description} Full parameters: ${describeWith}.`;
+export function listedDescription(description: string, quality: Quality, describeWith: string): string {
+  return `${description}${hasDescription(quality) ? "\n\n" : " "}Full parameters: ${describeWith}.`;
 }
 
 type RegisteredTool = {
@@ -354,7 +358,7 @@ export function showListedTools(
     const { description, inputSchema } = definitionOf(entry, quality ?? FULL);
     const full = tool.inputSchema?.["~standard"];
     tool.update({
-      description: quality ? listedDescription(description, describeWith) : description,
+      description: quality ? listedDescription(description, quality.level, describeWith) : description,
       ...(full && inputSchema
         ? {
           paramsSchema: {

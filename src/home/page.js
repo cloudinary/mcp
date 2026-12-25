@@ -2,7 +2,7 @@
  * The home page: choose tools, see their cost, and add the server to a client.
  */
 
-import { buildPath, clients as installClients, DEFAULT_INLINE_SCHEMAS, pathOf, QUALITIES, qualityValue, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
+import { buildPath, clients as installClients, DEFAULT_INLINE_SCHEMAS, hasDescription, levelOf as baseLevel, LEVELS, pathOf, qualityOf, qualityValue, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
 
 const manifest = JSON.parse(document.getElementById("home-manifest").textContent);
 const config = JSON.parse(document.getElementById("home-config").textContent);
@@ -189,13 +189,16 @@ const state = {
   open: new Set(), q: "", editing: false, error: "", client: "cursor", hover: null,
 };
 
-const QUALITY_NOTES = {
+const LEVEL_NOTES = {
   max: "Complete tool definitions.",
   best: "Every parameter, with the first sentence of its text.",
   good: "Every parameter, with a sentence only where the model writes free text.",
   eco: "Mandatory and common parameters. The other names are listed, and the model can ask for them.",
   low: "Only the name and summary of each tool.",
 };
+const qualityNote = (q) => !hasDescription(q) ? LEVEL_NOTES[q]
+  : baseLevel(q) === "low" ? "Only the name and complete description of each tool."
+  : `${LEVEL_NOTES[baseLevel(q)]} Tool descriptions are complete.`;
 const qualityLabel = (q) => "q_" + qualityValue(q);
 
 const CLAUDE_CHARS_PER_TOKEN = 2.75, GPT_CHARS_PER_TOKEN = 4.4;
@@ -454,7 +457,7 @@ function render() {
           <div class="size"><b>${fmt(c)}</b><span>characters</span></div>
           <div class="size"><b>${share}%</b><span>of the listed tools</span></div>
         </div>
-        ${levelOf(dt.name) === "max" ? "" : `<p class="note">The model sees this tool at <b>${qualityLabel(levelOf(dt.name))}</b>: ${QUALITY_NOTES[levelOf(dt.name)]} Below is the full definition.</p>`}
+        ${levelOf(dt.name) === "max" ? "" : `<p class="note">The model sees this tool at <b>${qualityLabel(levelOf(dt.name))}</b>: ${qualityNote(levelOf(dt.name))} Below is the full definition.</p>`}
         <h3>Description</h3><div class="desc md ${long && !state.fullDesc ? "clamp" : ""}">${md(text)}</div>
         ${long ? `<button class="all" id="alldesc">${state.fullDesc ? "Show less" : "Show full description"}</button>` : ""}
         <div class="stabs" role="tablist">
@@ -630,10 +633,13 @@ function render() {
   $("readonly").checked = state.readonly; $("nodestr").checked = state.noDestructive; $("nodestr").disabled = state.readonly;
   $("outs").checked = state.outs;
   const own = [...b.wantL, ...b.wantD].filter((n) => state.qualities[n]);
-  $("quality").innerHTML = [...QUALITIES].reverse().map((q) => `<button class="o" data-quality="${q}" aria-pressed="${state.quality === q}">${q[0].toUpperCase() + q.slice(1)}</button>`).join("");
-  $("qualitynote").textContent = QUALITY_NOTES[state.quality]
+  $("quality").innerHTML = [...LEVELS].reverse().map((q) => `<button class="o" data-quality="${q}" aria-pressed="${baseLevel(state.quality) === q}">${q[0].toUpperCase() + q.slice(1)}</button>`).join("");
+  $("qualitynote").textContent = qualityNote(state.quality)
     + (own.length ? ` ${own.length === 1 ? `${own[0]} has` : `${own.length} tools have`} a level of ${own.length === 1 ? "its" : "their"} own in this URL. Picking a level here replaces ${own.length === 1 ? "it" : "them"}.` : "");
-  document.querySelectorAll("[data-quality]").forEach((el) => el.onclick = () => { state.quality = el.dataset.quality; state.qualities = {}; render(); document.querySelector(`[data-quality="${state.quality}"]`).focus(); });
+  document.querySelectorAll("[data-quality]").forEach((el) => el.onclick = () => { state.quality = qualityOf(el.dataset.quality, hasDescription(state.quality)); state.qualities = {}; render(); document.querySelector(`[data-quality="${el.dataset.quality}"]`).focus(); });
+  const plain = baseLevel(state.quality), descriptionCost = sum(listed, (n) => byName.get(n).sizes[qualityOf(plain, true)][0] - byName.get(n).sizes[plain][0]);
+  $("description").checked = plain === "max" || hasDescription(state.quality); $("description").disabled = plain === "max";
+  $("descriptionlabel").textContent = "Complete tool descriptions" + (descriptionCost > 0 ? ` (~${fmt(tokens(descriptionCost / CLAUDE_CHARS_PER_TOKEN))} tokens)` : "");
   // The usual numbers, and the one a pasted URL asks for.
   const inline = state.inline === true ? DEFAULT_INLINE_SCHEMAS : state.inline;
   const counts = [...new Set([1, DEFAULT_INLINE_SCHEMAS, ...(typeof inline === "number" ? [inline] : [])])].sort((x, y) => x - y);
@@ -659,6 +665,7 @@ document.querySelectorAll("[data-format]").forEach((el) => el.onclick = () => { 
 $("roicon").innerHTML = icon("read"); $("ndicon").innerHTML = icon("nodestr");
 $("connectrail").onclick = () => $("install").scrollIntoView({ behavior: "smooth" });
 document.querySelectorAll("[data-auth]").forEach((el) => el.onclick = () => { state.auth = el.dataset.auth; render(); });
+$("description").onchange = (e) => { state.quality = qualityOf(baseLevel(state.quality), e.target.checked); state.qualities = {}; render(); };
 $("outs").onchange = (e) => { state.outs = e.target.checked; render(); };
 $("public").onchange = (e) => { state.public = e.target.checked; render(); };
 

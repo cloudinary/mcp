@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   type BuilderState,
   buildPath,
+  QUALITIES,
   resolve,
   type SelectionManifest,
   stateOf,
@@ -99,6 +100,10 @@ describe("buildPath", () => {
       ["/mcp/core,q_auto:eco", "/mcp/core/q_auto:eco"],
       ["/mcp/claude,q_auto:low", "/mcp/claude/q_auto:low"],
       ["/mcp/core/readonly/f_csv/q_auto:best"],
+      ["/mcp/core/q_auto:good:description", "/mcp/core/q_auto:description"],
+      ["/mcp/core/q_auto:low:description"],
+      ["/mcp/core,q_auto:eco:description/all,fl_dynamic/q_auto:eco"],
+      ["/mcp/core/op_upload-asset,q_auto:eco:description/q_auto:eco"],
       ["/mcp/core,q_auto:eco/all,fl_dynamic,q_auto:low", "/mcp/core,q_auto:eco/all,fl_dynamic/q_auto:low"],
       ["/mcp/core,q_auto:eco/all,fl_dynamic", "/mcp/core,q_auto:eco/all,fl_dynamic"],
       ["/mcp/core/op_upload-asset,q_auto:eco"],
@@ -118,13 +123,12 @@ describe("buildPath", () => {
     }
 
     test("random levels, tool by tool", () => {
-      const levels = ["low", "eco", "good", "best", "max"] as const;
       let seed = 7;
       const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
       for (let i = 0; i < 60; i++) {
         const state = stateOf(manifest, ["/mcp", "/mcp/core/video,fl_dynamic", "/mcp/all/-m_analysis", "/mcp/all/readonly"][i % 4]!);
-        state.quality = levels[next(5)]!;
-        state.qualities = Object.fromEntries(Array.from({ length: next(6) }, () => [names[next(names.length)]!, { level: levels[next(5)]! }]));
+        state.quality = QUALITIES[next(QUALITIES.length)]!;
+        state.qualities = Object.fromEntries(Array.from({ length: next(6) }, () => [names[next(names.length)]!, { level: QUALITIES[next(QUALITIES.length)]! }]));
         const built = buildPath(manifest, state);
         expect(built.verified).toBe(true);
         const r = resolve(manifest, built.path);

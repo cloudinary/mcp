@@ -146,6 +146,7 @@ Each rule below was a deliberate choice. Read the reason before changing one. `T
 |---|---|
 | Levels are named after the image `q_auto` levels; `q_max` is ours | The names are already known to Cloudinary users. A value for "everything" is needed to undo a level set elsewhere. |
 | `q_auto:max` is read as `q_max` and never written | It is an easy guess, but two spellings in the docs would look like two levels. |
+| `:description` follows the level, where `q_auto` for images takes `:sensitive` | It says what it adds. "Sensitive" next to a delete tool reads as a warning. |
 | Calls are checked against the complete schema | A level changes what the model reads, never what a tool accepts. |
 | A shortened tool refuses unknown parameters | A model that does not see every name is more likely to misspell one, and a dropped `overwrite` would overwrite. |
 | Between two presets or modules the fuller level wins | Nobody should lose text because a second component was added. |

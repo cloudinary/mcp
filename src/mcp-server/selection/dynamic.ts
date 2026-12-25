@@ -10,7 +10,7 @@ import type { CatalogEntry, Tier } from "./catalog.js";
 import { normalize } from "./names.js";
 import { findParameters, inputSchemaOf, type JsonSchema, parametersOf } from "./parameters.js";
 import { definitionOf, FULL, parameterSchemaOf, summary, unknownArguments, validateArguments } from "./quality.js";
-import { type DynamicLevel, type InlineSchemas, type Quality, readQuality, type ToolQuality } from "./selection.js";
+import { type DynamicLevel, hasDescription, type InlineSchemas, type Level, levelOf, qualityOf, readQuality, type ToolQuality } from "./selection.js";
 
 export type DynamicOptions = {
   level: DynamicLevel;
@@ -65,7 +65,7 @@ const SEARCH_DESCRIPTION =
 const DESCRIBE_DESCRIPTION =
   "Get the description and input schema of one or more tools, or only the parameters you name. Call this before executing a tool for the first time.";
 const DESCRIBE_LISTED_DESCRIPTION =
-  "Get the full description and input schema of one or more tools, or only the parameters you name. The tool list has short definitions; call this when you need more than they say.";
+  "Get a longer definition of one or more tools, or only the parameters you name. The tool list has short definitions; call this when you need more than they say. Quality max returns the complete text.";
 
 // The levels describe takes. At low there is nothing to describe.
 const DESCRIBE_QUALITIES = ["max", "auto:best", "auto:good", "auto:eco"] as const;
@@ -105,7 +105,7 @@ export function describeCall(level: DynamicLevel): string {
 
 // Says that the tool list is shortened.
 export function shortListInstructions(level: DynamicLevel): string {
-  return `The tool list has short definitions. For the full text of a tool, or of parameters it only names, call ${describeCall(level)}.`;
+  return `The tool list has short definitions. For more about a tool, or about parameters it only names, call ${describeCall(level)}; quality max returns the complete text.`;
 }
 
 // Returns the prefix for the server instructions when dynamic tools are served.
@@ -269,7 +269,16 @@ type DescribeOptions = {
 
 // The quality a tool is described at: at low, its search result already says as much.
 function describedQuality(quality: ToolQuality = FULL): ToolQuality {
-  return quality.level === "low" ? { ...quality, level: "eco" } : quality;
+  return levelOf(quality.level) === "low"
+    ? { ...quality, level: qualityOf("eco", hasDescription(quality.level)) }
+    : quality;
+}
+
+// The quality a listed tool is described at: more than the tool list already shows.
+function listedToolQuality(quality: ToolQuality = FULL): ToolQuality {
+  const level = levelOf(quality.level);
+  if (level === "low") return describedQuality(quality);
+  return level === "eco" ? { level: "good" } : FULL;
 }
 
 // Returns the served tool a name stands for; clients show names with a prefix, as in "mcp__cld__search-assets".
@@ -291,9 +300,8 @@ function mergeRequests(requests: DescribeRequest[], options: DescribeOptions) {
       ? { level: readQuality(asked) }
       : parameters?.length
       ? FULL
-      // The tool list already shows a listed tool at its own level, except at low.
-      : listed.has(name) && own?.level !== "low"
-      ? FULL
+      : listed.has(name)
+      ? listedToolQuality(own)
       : describedQuality(own);
     const key = `${wanted.level}${wanted.parameters ? " own" : ""} ${name}`;
     const known = merged.get(key);
@@ -309,7 +317,7 @@ function mergeRequests(requests: DescribeRequest[], options: DescribeOptions) {
 }
 
 // Returns the named parameters of a tool by path, and the names it does not have.
-function pickParameters(entry: CatalogEntry, names: Set<string>, level: Quality) {
+function pickParameters(entry: CatalogEntry, names: Set<string>, level: Level) {
   const all = parametersOf(entry);
   const found: Record<string, JsonSchema> = {};
   const unknown: string[] = [];
@@ -344,7 +352,7 @@ function describeTools(
       described.push({ name, description, ...call, input_schema: inputSchema });
       continue;
     }
-    const { found, unknown, valid } = pickParameters(entry, parameters, quality.level);
+    const { found, unknown, valid } = pickParameters(entry, parameters, levelOf(quality.level));
     if (unknown.length > 0) {
       problems.push(
         `Unknown parameters of ${name}: ${unknown.join(", ")}. Valid parameters: ${valid.join(", ") || "none"}`,

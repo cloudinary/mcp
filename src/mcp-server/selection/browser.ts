@@ -9,8 +9,12 @@ import { type Quality, type ResolvedSelection, Selection } from "./selection.js"
 export { SelectionError, type SelectionErrorCode } from "./errors.js";
 export {
   DEFAULT_INLINE_SCHEMAS,
+  hasDescription,
+  levelOf,
+  LEVELS,
   QUALITIES,
   type Quality,
+  qualityOf,
   qualityValue,
   type ResolvedSelection,
 } from "./selection.js";

@@ -478,7 +478,7 @@ Listed in `all`, found through search in `default` and `claude`; not in `core` o
 
 ## Shorter Tool Definitions
 
-Add `q_auto` to a [selection](#tool-selection) to spend fewer tokens on tool definitions: `/mcp/core/q_auto`, or `/mcp/core/q_auto:eco` for the shortest list a model can still call from. `describe_tool` gives the model the full text when it needs it. It shortens tool definitions only and does not change images.
+Add `q_auto` to a [selection](#tool-selection) to spend fewer tokens on tool definitions: `/mcp/core/q_auto`, or `/mcp/core/q_auto:eco` for the shortest list a model can still call from. `describe_tool` gives the model more, up to the full text, when it needs it. It shortens tool definitions only and does not change images.
 
 See the [Tool Selection Guide](TOOL_SELECTION.md#definition-quality).
 

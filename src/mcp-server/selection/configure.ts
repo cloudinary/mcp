@@ -76,7 +76,7 @@ function syntaxLines(config: McpConfig): string[] {
     `- Select with one of: a preset (default, core, all), a module (${Object.keys(MODULES).join(", ")}), module:sub-module, or op_<tool>. One per component.`,
     "- Remove with -<item>, for example -m_video, -op_delete-asset, -destructive. readonly keeps only read-only tools.",
     "- fl_dynamic serves the tools through search instead of listing them; fl_dynamic:1 behind one tool, fl_dynamic:3 behind one executor. f_csv or f_auto return list results as CSV.",
-    "- q_auto shortens tool definitions to save tokens: q_auto:best, q_auto:good (the same as q_auto), q_auto:eco, q_auto:low; q_max is the full definition. It goes in a component, or in one of its own for the whole selection. op_<tool>.<parameter>,q_max sets one parameter.",
+    "- q_auto shortens tool definitions to save tokens: q_auto:best, q_auto:good (the same as q_auto), q_auto:eco, q_auto:low; q_max is the full definition. q_auto:eco:description, or :description after any other auto value, keeps the complete tool descriptions. It goes in a component, or in one of its own for the whole selection. op_<tool>.<parameter>,q_max sets one parameter.",
     `- Examples: ${base}/core/video,fl_dynamic lists core and serves video through search; ${base}/all/-m_analysis/readonly is every read-only tool outside analysis; ${base}/core/q_auto:eco is core with short definitions.`,
     `- An unknown name is an error that lists the valid ones. Full guide: ${GUIDE_URL}`,
   ];

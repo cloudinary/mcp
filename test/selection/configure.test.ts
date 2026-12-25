@@ -111,6 +111,9 @@ describe("result", () => {
     expect((configureResult(config).content[0] as { text: string }).text)
       .toContain("Tool definitions: quality auto:eco, except upload-asset max, search-assets.fields max.");
     expect((configureResult(base).content[0] as { text: string }).text).not.toContain("Tool definitions:");
+    const described = new Request("http://localhost/mcp/core/q_auto:eco:description");
+    expect((configureResult(mcpConfigOf(described, resolveSelection(described))).content[0] as { text: string }).text)
+      .toContain("Tool definitions: quality auto:eco:description.");
   });
 
   test("a server with a URL links to its configuration page, stdio does not", () => {
