@@ -40,7 +40,7 @@ import {
 } from "./generated.js";
 import { declareOutputSchemas, withStructuredContent } from "./output.js";
 import { Policy, type PolicyOptions } from "./policy.js";
-import { shortenListedTools } from "./quality.js";
+import { showListedTools } from "./quality.js";
 import {
   DEFAULT_DYNAMIC_LEVEL,
   type DynamicLevel,
@@ -195,8 +195,8 @@ export function createServerForRequest(
     );
     registerDescribe(created.server);
     if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
+    showListedTools(created.server, listed, quality, describeCall(DEFAULT_DYNAMIC_LEVEL));
     if (shortList) {
-      shortenListedTools(created.server, listed, quality, describeCall(DEFAULT_DYNAMIC_LEVEL));
       registerDescribeTool(created.server, [], { listed, quality });
     }
     return created;
@@ -215,7 +215,7 @@ export function createServerForRequest(
   registerDescribe(created.server);
   // The listed tools are registered before the dynamic ones, which declare no output schema.
   if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
-  if (shortList) shortenListedTools(created.server, listed, quality, describeCall(level));
+  showListedTools(created.server, listed, quality, describeCall(level));
   // What the apps need: how to call each served tool, and the app tools each executor runs.
   const enabledApps = new Set(deps.mcpApps ?? []);
   const routing: AppRouting = {

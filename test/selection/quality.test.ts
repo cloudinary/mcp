@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createConsoleLogger } from "../../src/mcp-server/console-logger.ts";
 import { type CatalogEntry, ToolCatalog } from "../../src/mcp-server/selection/catalog.ts";
 import { SelectionError } from "../../src/mcp-server/selection/errors.ts";
-import { inputSchemaOf, type JsonSchema, parametersOf } from "../../src/mcp-server/selection/parameters.ts";
+import { choiceOf, inputSchemaOf, type JsonSchema, parametersOf, propertiesOf } from "../../src/mcp-server/selection/parameters.ts";
 import {
   COMMON_PARAMETERS,
   definitionOf,
@@ -24,6 +24,12 @@ const request = (path: string, headers: Record<string, string> = {}) =>
   new Request(`http://localhost${path}`, { headers });
 const resolve = (path: string, headers?: Record<string, string>) =>
   resolveSelection(request(path, headers));
+
+// The parameters a schema shows, with a list opened.
+const shownIn = (schema: JsonSchema | null | undefined): [string, JsonSchema][] =>
+  propertiesOf(schema).flatMap(([name, property]) =>
+    name === "uploads" ? propertiesOf(property["items"]) : [[name, property]]
+  );
 
 // The level of a tool in a selection.
 const level = (path: string, tool: string, headers?: Record<string, string>): Quality => {
@@ -186,20 +192,22 @@ describe("the level of one parameter", () => {
 
 describe("definitions", () => {
   const shown = (tool: string, quality: ToolQuality) =>
-    parametersOf(definitionOf(entry(tool), quality).inputSchema).map((p) => p.name);
+    shownIn(definitionOf(entry(tool), quality).inputSchema).map(([name]) => name);
   const schemaOf = (tool: string, name: string, quality: ToolQuality): JsonSchema | undefined =>
-    parametersOf(definitionOf(entry(tool), quality).inputSchema).find((p) => p.name === name)?.schema;
+    Object.fromEntries(shownIn(definitionOf(entry(tool), quality).inputSchema))[name];
   const levels: Quality[] = ["best", "good", "eco", "low"];
 
   test("max is the definition as it is", () => {
     for (const name of catalog.toolNames) {
-      expect(definitionOf(entry(name), { level: "max" }))
-        .toEqual({ description: entry(name).def.description, inputSchema: inputSchemaOf(entry(name)) });
+      const { description, inputSchema } = definitionOf(entry(name), { level: "max" });
+      expect(inputSchema).toBe(inputSchemaOf(entry(name)));
+      expect(description).toStartWith(entry(name).def.description.trim());
+      if (!choiceOf(entry(name))) expect(description).toBe(entry(name).def.description);
     }
   });
 
   test("best and good show every parameter, and good describes only the free text", () => {
-    const all = parametersOf(inputSchemaOf(entry("asset-rename"))).map((p) => p.name);
+    const all = parametersOf(entry("asset-rename")).map((p) => p.name);
     expect(shown("asset-rename", { level: "best" })).toEqual(all);
     expect(shown("asset-rename", { level: "good" })).toEqual(all);
     expect(schemaOf("asset-rename", "overwrite", { level: "best" })?.["description"]).toBeDefined();
@@ -211,7 +219,7 @@ describe("definitions", () => {
     expect(shown("asset-rename", { level: "eco" }))
       .toEqual(["resource_type", "from_public_id", "to_public_id"]);
     const upload = definitionOf(entry("upload-asset"), { level: "eco" });
-    const names = parametersOf(upload.inputSchema).map((p) => p.name);
+    const names = shownIn(upload.inputSchema).map(([name]) => name);
     expect(names.toSorted()).toEqual(["file", ...COMMON_PARAMETERS["upload-asset"]!].toSorted());
     expect(upload.description).toContain("Also: ");
     expect(upload.description).toContain(" eager,");
@@ -221,7 +229,9 @@ describe("definitions", () => {
     expect(shown("sign-upload", { level: "eco" }).toSorted())
       .toEqual(COMMON_PARAMETERS["sign-upload"]!.toSorted());
     expect(shown("visual-search-assets", { level: "eco" })).toEqual(["image_url", "image_asset_id", "text"]);
-    expect(definitionOf(entry("visual-search-assets"), { level: "eco" }).description).toContain("Also: threshold.");
+    expect(definitionOf(entry("visual-search-assets"), { level: "eco" }).description)
+      .toEndWith("Give exactly one of: image_url, image_asset_id, text. Also: threshold.");
+    expect(definitionOf(entry("sign-upload"), { level: "eco" }).description).toContain("Also in each of uploads: ");
   });
 
   test("low is only the name and summary", () => {
@@ -231,7 +241,7 @@ describe("definitions", () => {
   });
 
   test("the whole expression stays at best, good and eco, unless it has a level", () => {
-    const full = parametersOf(inputSchemaOf(entry("search-assets"))).find((p) => p.name === "expression")!.schema;
+    const full = parametersOf(entry("search-assets")).find((p) => p.name === "expression")!.schema;
     for (const level of ["best", "good", "eco"] as const) {
       expect(schemaOf("search-assets", "expression", { level })).toEqual(full);
     }
@@ -243,8 +253,7 @@ describe("definitions", () => {
     expect(shown("search-assets", { level: "eco", parameters: { sort_by: "good" } })).toContain("sort_by");
     expect(shown("search-assets", { level: "low", parameters: { sort_by: "max" } })).toEqual(["sort_by"]);
     const hidden = definitionOf(entry("asset-rename"), { level: "max", parameters: { from_public_id: "low" } });
-    const body = (hidden.inputSchema!["properties"] as Record<string, JsonSchema>)["RequestBody"]!;
-    expect(body["required"]).toEqual(["to_public_id"]);
+    expect(hidden.inputSchema!["required"]).toEqual(["resource_type", "to_public_id"]);
     expect(hidden.description).toContain("Also: from_public_id.");
     expect(hidden.description).toStartWith(entry("asset-rename").def.description.trim());
   });
@@ -310,8 +319,9 @@ describe("unknown arguments", () => {
     const misspelled = unknown("upload-asset", { upload_request: { file: "x", overwite: false } });
     expect(misspelled).toStartWith("Unknown parameters: overwite. Valid parameters: ");
     expect(misspelled).toContain("overwrite");
-    expect(unknown("upload-asset", { public_id: "a", upload_request: { file: "x" } }))
-      .toContain("public_id (it goes in upload_request.public_id)");
+    expect(unknown("asset-update", { ResourceUpdateRequest: { asset_id: "a" } }))
+      .toContain("asset_id (it goes at the top level)");
+    expect(unknown("sign-upload", { eager: "w_1" })).toContain("eager (it goes in uploads[].eager)");
     expect(unknown("visual-search-assets", { request: { txt: "a" } })).toContain("Unknown parameters: txt.");
   });
 
@@ -392,7 +402,7 @@ describe("served definitions", () => {
   type Described = { name: string; description?: string; execute_with?: string; call?: string; input_schema?: JsonSchema; parameters?: Record<string, JsonSchema> };
   const describeWith = async (path: string, tools: unknown[]) =>
     JSON.parse((await serve(path).call("describe_tool", { tools })).text) as Described[];
-  const names = (d: Described) => parametersOf(d.input_schema).map((p) => p.name);
+  const names = (d: Described) => shownIn(d.input_schema).map(([name]) => name);
 
   test("a listed tool is described in full, or as eco when it is at low", async () => {
     const [full] = await describeWith("/mcp/core/q_auto:eco", [{ name: "asset-rename" }]);
@@ -428,7 +438,7 @@ describe("served definitions", () => {
     expect(found.map((f) => f.name)).toEqual(["asset-rename", "asset-rename", "search-assets", "search-assets", "delete-asset"]);
     expect(names(found[0]!)).toHaveLength(11);
     expect(names(found[1]!)).toHaveLength(3);
-    const [full, good] = [found[2]!, found[3]!].map((f) => JSON.stringify(f.parameters!["request.sort_by"]).length);
+    const [full, good] = [found[2]!, found[3]!].map((f) => JSON.stringify(f.parameters!["sort_by"]).length);
     expect(good!).toBeLessThan(full!);
   });
 

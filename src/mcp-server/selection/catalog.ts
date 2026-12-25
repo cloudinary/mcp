@@ -7,7 +7,7 @@ import { createConsoleLogger } from "../console-logger.js";
 import type { ToolDefinition } from "../tools.js";
 import { Catalog, type Entry } from "./catalog-core.js";
 import { createServer } from "./generated.js";
-import { inputSchemaOf, parametersOf } from "./parameters.js";
+import { parametersOf } from "./parameters.js";
 
 export { type Tier, tierOf } from "./catalog-core.js";
 
@@ -21,7 +21,7 @@ export class ToolCatalog extends Catalog<AnyToolDefinition> {
   override parameterNames(tool: string): string[] {
     const entry = this.get(tool);
     return entry
-      ? [...new Set(parametersOf(inputSchemaOf(entry)).map((p) => p.name))]
+      ? [...new Set(parametersOf(entry).map((p) => p.name))]
       : [];
   }
 

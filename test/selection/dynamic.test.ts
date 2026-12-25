@@ -11,7 +11,7 @@ import {
   registerDynamicMode,
 } from "../../src/mcp-server/selection/dynamic.ts";
 import { PUBLIC_TOOLS } from "../../src/mcp-server/selection/groups.ts";
-import { inputSchemaOf, parametersOf } from "../../src/mcp-server/selection/parameters.ts";
+import { inputOf, inputSchemaOf, parametersOf } from "../../src/mcp-server/selection/parameters.ts";
 import type { InlineSchemas } from "../../src/mcp-server/selection/selection.ts";
 import { isPublicCall } from "../../src/mcp-server/selection/server.ts";
 
@@ -256,8 +256,8 @@ describe("describe", () => {
   test("only the parameters named, by path and without the tool description", async () => {
     const [found] = await describeOk([{ name: "upload-asset", parameters: ["eager", "public-id"] }]);
     expect(Object.keys(found)).toEqual(["name", "execute_with", "parameters"]);
-    expect(Object.keys(found.parameters)).toEqual(["upload_request.eager", "upload_request.public_id"]);
-    expect(found.parameters["upload_request.eager"].description.length).toBeGreaterThan(20);
+    expect(Object.keys(found.parameters)).toEqual(["eager", "public_id"]);
+    expect(found.parameters["eager"].description.length).toBeGreaterThan(20);
   });
 
   test("a list, alternatives and a direct parameter", async () => {
@@ -269,18 +269,21 @@ describe("describe", () => {
     ]);
     expect(found.map((f: { parameters: object }) => Object.keys(f.parameters))).toEqual([
       ["uploads[].eager"],
-      ["request.text", "request.threshold"],
+      ["text", "threshold"],
       ["prefix"],
       ["RequestBody"],
     ]);
   });
 
   test("a path finds its parameter, and a name found twice returns both", async () => {
-    const [byPath, twice] = await describeOk([
+    const [byPath, twice, wrapper] = await describeOk([
       { name: "upload-asset", parameters: ["upload_request.eager"] },
       { name: "create-transformation", parameters: ["transformation"] },
+      { name: "asset-rename", parameters: ["RequestBody"] },
     ]);
-    expect(Object.keys(byPath.parameters)).toEqual(["upload_request.eager"]);
+    expect(Object.keys(wrapper.parameters)).toContain("to_public_id");
+    expect(Object.keys(wrapper.parameters)).not.toContain("resource_type");
+    expect(Object.keys(byPath.parameters)).toEqual(["eager"]);
     expect(Object.keys(twice.parameters)).toEqual(["transformation", "create_request.transformation"]);
   });
 
@@ -297,7 +300,7 @@ describe("describe", () => {
       { name: "upload-asset", parameters: ["tags", "eager"] },
     ]);
     expect(parts).toHaveLength(1);
-    expect(Object.keys(parts[0].parameters)).toEqual(["upload_request.eager", "upload_request.tags"]);
+    expect(Object.keys(parts[0].parameters)).toEqual(["eager", "tags"]);
     for (const requests of [
       [{ name: "upload-asset" }, { name: "upload-asset", parameters: ["eager"] }],
       [{ name: "upload-asset", parameters: ["eager"] }, { name: "upload-asset" }],
@@ -321,23 +324,27 @@ describe("describe", () => {
     ]);
     expect(partly.isError).toBeUndefined();
     const [json, tools, parameters] = textOf(partly).split("\n\n");
-    expect(Object.keys(JSON.parse(json!)[0].parameters)).toEqual(["RequestBody.overwrite"]);
+    expect(Object.keys(JSON.parse(json!)[0].parameters)).toEqual(["overwrite"]);
     expect(tools).toBe("Unknown tools: no-such-tool");
     expect(parameters).toStartWith("Unknown parameters of asset-rename: nope.");
   });
 
   test("a request body that takes nothing is not a parameter", () => {
-    const names = (tool: string) => parametersOf(inputSchemaOf(catalog.get(tool)!)).map((p) => p.name);
+    const names = (tool: string) => parametersOf(catalog.get(tool)!).map((p) => p.name);
     expect(names("list-live-streams")).not.toContain("request");
     expect(names("asset-rename")).toContain("overwrite");
   });
 
   test("alternatives share a parameter only when it is the same", () => {
-    const { request } = (inputSchemaOf(catalog.get("visual-search-assets")!) as unknown as {
-      properties: { request: { anyOf: { properties: Record<string, unknown> }[] } };
-    }).properties;
-    const [first, ...rest] = request.anyOf.map((a) => a.properties["threshold"]);
-    for (const other of rest) expect(other).toEqual(first);
+    for (const name of catalog.toolNames) {
+      const seen = new Map<string, unknown>();
+      for (const object of inputOf(catalog.get(name)!)?.body?.objects ?? []) {
+        for (const [parameter, schema] of Object.entries(object["properties"] as object)) {
+          if (seen.has(parameter)) expect(schema).toEqual(seen.get(parameter));
+          seen.set(parameter, schema);
+        }
+      }
+    }
   });
 });
 

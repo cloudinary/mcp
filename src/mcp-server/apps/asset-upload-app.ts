@@ -311,7 +311,7 @@ function extractUploadArgs(args) {
   if (!args) return {};
   var out = {};
   if (args.resource_type) out.resource_type = args.resource_type;
-  var ua = args.upload_request || {};
+  var ua = Object.assign({}, args, args.upload_request);
   var schemaKeys = Object.keys(UPLOAD_SCHEMA);
   for (var i = 0; i < schemaKeys.length; i++) {
     var k = schemaKeys[i];
@@ -1006,7 +1006,7 @@ app.ontoolinput = function(params) {
     pendingCall.args = params.arguments;
     capturedArgs = extractUploadArgs(params.arguments);
 
-    var req = params.arguments.upload_request || params.arguments || {};
+    var req = Object.assign({}, params.arguments, params.arguments.upload_request);
     var file = req.file || "";
     if (file) {
       uploadOrigin = "host";

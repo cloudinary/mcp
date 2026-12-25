@@ -6,8 +6,13 @@ import type { McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/se
 import type { CatalogEntry } from "./catalog.js";
 import { normalize } from "./names.js";
 import {
+  choiceOf,
+  choicesOf,
+  flatPath,
+  inputOf,
   inputSchemaOf,
   type JsonSchema,
+  nestArguments,
   type Parameter,
   parametersOf,
   propertiesOf,
@@ -148,12 +153,15 @@ function usedDefs(schema: unknown, defs: Record<string, JsonSchema>): Record<str
   return used;
 }
 
-// Returns the input schema at a quality, and the names of the parameters it leaves out.
+// Returns the input schema at a quality, and the parameters it leaves out.
 function shortSchema(
-  tool: string,
+  entry: CatalogEntry,
   schema: JsonSchema,
   quality: ToolQuality,
-): { inputSchema: JsonSchema; hidden: string[] } {
+): { inputSchema: JsonSchema; hidden: Parameter[] } {
+  const tool = entry.def.name;
+  const choices = choicesOf(entry).flat();
+  const generated = new Map(propertiesOf(inputOf(entry)?.generated));
   const shown = new Set<string>();
   const levels = new Set<Quality>();
 
@@ -177,19 +185,23 @@ function shortSchema(
     };
   };
 
-  const showOne = (name: string, property: JsonSchema, required: boolean) => {
+  const showOne = (path: string, name: string, property: JsonSchema, required: boolean) => {
     const level = parameterLevel(tool, name, quality);
     if (level === "low") return undefined;
-    if (level === "eco" && !required && !lists(COMMON_PARAMETERS[tool], name)) return undefined;
-    shown.add(name);
+    const main = required || choices.includes(name) || lists(COMMON_PARAMETERS[tool], name);
+    if (level === "eco" && !main) return undefined;
+    shown.add(path);
     levels.add(level);
     return showParameter(property, level);
   };
 
   const short = shortObject(schema, (name, property, required) => {
-    const wrapped = wrappedObjects(property);
-    if (wrapped.length === 0) return showOne(name, property, required);
-    const objects = wrapped.map(({ object }) => shortObject(object, showOne));
+    // Only an argument of the generated code can hold parameters.
+    const wrapped = generated.has(name) ? wrappedObjects(property) : [];
+    if (wrapped.length === 0) return showOne(name, name, property, required);
+    const objects = wrapped.map(({ object, suffix }) =>
+      shortObject(object, (inner, ...rest) => showOne(`${name}${suffix}.${inner}`, inner, ...rest))
+    );
     // An optional request body with nothing to show is left out.
     if (!required && objects.every((o) => propertiesOf(o).length === 0)) return undefined;
     // A tool shown as only its name and summary has no body to describe.
@@ -204,8 +216,18 @@ function shortSchema(
   if (Object.keys(defs).length > 0) {
     short["$defs"] = levels.has("max") ? defs : shorten({ $defs: defs }, quality.level)["$defs"];
   }
-  const names = [...new Set(parametersOf(schema).map((p) => p.name))];
-  return { inputSchema: short, hidden: names.filter((name) => !shown.has(name)) };
+  return { inputSchema: short, hidden: parametersOf(entry).filter((p) => !shown.has(p.path)) };
+}
+
+// Names the parameters a definition leaves out, and the list they go in.
+function hiddenText(hidden: Parameter[]): string[] {
+  const names = new Map<string, string[]>();
+  for (const { path } of hidden) {
+    const [list, inner] = path.split("[].");
+    const text = inner ? `Also in each of ${list}` : "Also";
+    names.set(text, [...(names.get(text) ?? []), inner ?? path]);
+  }
+  return [...names].map(([text, list]) => `${text}: ${list.join(", ")}.`);
 }
 
 const isFull = (quality: ToolQuality) => quality.level === "max" && !quality.parameters;
@@ -215,23 +237,26 @@ const definitions = new WeakMap<object, Map<Quality, Definition>>();
 
 // Returns the description and input schema of a tool at a quality.
 export function definitionOf(entry: CatalogEntry, quality: ToolQuality): Definition {
-  const { name, description, args } = entry.def;
+  const { description, args } = entry.def;
   const schema = inputSchemaOf(entry);
-  if (isFull(quality)) return { description, inputSchema: schema };
+  const choice = choiceOf(entry);
+  if (isFull(quality)) {
+    return { description: choice ? `${description.trim()}\n\n${choice}` : description, inputSchema: schema };
+  }
 
   const cached = args && !quality.parameters ? definitions.get(args) ?? new Map() : undefined;
   const known = cached?.get(quality.level);
   if (known) return known;
 
   const { inputSchema, hidden } = schema
-    ? shortSchema(name, schema, quality)
+    ? shortSchema(entry, schema, quality)
     : { inputSchema: null, hidden: [] };
   const text = quality.level === "max" ? description.trim() : summary(description);
   const definition = {
     description: [
       /[.!?]$/.test(text) ? text : `${text}.`,
       // At low the tool is only its name and summary.
-      ...(hidden.length > 0 && quality.level !== "low" ? [`Also: ${hidden.join(", ")}.`] : []),
+      ...(quality.level === "low" ? [] : [...(choice ? [choice] : []), ...hiddenText(hidden)]),
     ].join(" "),
     inputSchema,
   };
@@ -246,9 +271,10 @@ export function parameterSchemaOf(tool: string, { name, schema }: Parameter, lev
 }
 
 // Says which argument names the tool does not have; undefined when it has them all.
+// Takes the arguments as the generated code does.
 export function unknownArguments(entry: CatalogEntry, args: unknown): string | undefined {
-  const schema = inputSchemaOf(entry);
-  const parameters = schema ? parametersOf(schema) : [];
+  const schema = inputOf(entry)?.generated;
+  const parameters = parametersOf(entry);
   const unknown = new Set<string>();
   const check = (value: unknown, objects: JsonSchema[]) => {
     if (value === null || typeof value !== "object" || Array.isArray(value)) return;
@@ -267,10 +293,35 @@ export function unknownArguments(entry: CatalogEntry, args: unknown): string | u
 
   const names = [...unknown].map((name) => {
     const path = parameters.find((p) => p.name === name)?.path;
-    return path ? `${name} (it goes in ${path})` : name;
+    if (!path) return name;
+    return path === name ? `${name} (it goes at the top level)` : `${name} (it goes in ${path})`;
   });
   const valid = [...new Set(parameters.map((p) => p.name))];
   return `Unknown parameters: ${names.join(", ")}. Valid parameters: ${valid.join(", ") || "none"}`;
+}
+
+type Validate = StandardSchemaWithJSON["~standard"]["validate"];
+
+// Checks the arguments of a call, flat or wrapped, and returns them as the generated code takes them.
+export async function validateArguments(
+  entry: CatalogEntry,
+  value: unknown,
+  validate: Validate,
+  // Refuses names the tool does not have, which are dropped otherwise.
+  strict: boolean,
+): Promise<Awaited<ReturnType<Validate>>> {
+  const { args, problem } = nestArguments(entry, value);
+  const message = problem ?? (strict ? unknownArguments(entry, args) : undefined);
+  if (message) return { issues: [{ message }] };
+  const result = await validate(args ?? {});
+  return result.issues
+    ? {
+      issues: result.issues.map((issue) => ({
+        ...issue,
+        path: flatPath(entry, (issue.path ?? []) as PropertyKey[]),
+      })),
+    }
+    : result;
 }
 
 // Returns the description of a shortened listed tool.
@@ -283,11 +334,11 @@ type RegisteredTool = {
   update: (updates: { description: string; paramsSchema?: StandardSchemaWithJSON }) => void;
 };
 
-// Shows the listed tools at their quality. Calls are still checked against the full schema.
-export function shortenListedTools(
+// Shows the listed tools flat and at their quality. Calls are still checked against the full schema.
+export function showListedTools(
   server: McpServer,
   entries: CatalogEntry[],
-  qualities: Record<string, ToolQuality>,
+  qualities: Record<string, ToolQuality> | undefined,
   // The tool and action that return the full definition.
   describeWith: string,
 ): void {
@@ -296,22 +347,22 @@ export function shortenListedTools(
     _registeredTools: Record<string, RegisteredTool>;
   })._registeredTools;
   for (const entry of entries) {
-    const quality = qualities[entry.def.name];
+    const quality = qualities?.[entry.def.name];
     const tool = registered[entry.def.name];
-    if (!quality || !tool) continue;
-    const { description, inputSchema } = definitionOf(entry, quality);
+    const input = inputOf(entry);
+    if (!tool || (!quality && input?.flat === input?.generated)) continue;
+    const { description, inputSchema } = definitionOf(entry, quality ?? FULL);
     const full = tool.inputSchema?.["~standard"];
     tool.update({
-      description: listedDescription(description, describeWith),
+      description: quality ? listedDescription(description, describeWith) : description,
       ...(full && inputSchema
         ? {
           paramsSchema: {
             "~standard": {
               ...full,
-              validate: (value: unknown) => {
-                const message = unknownArguments(entry, value);
-                return message ? { issues: [{ message }] } : full.validate(value);
-              },
+              // A model that sees a shortened tool can guess a name; a dropped guess would go unnoticed.
+              validate: (value: unknown) =>
+                validateArguments(entry, value, full.validate, quality !== undefined),
               jsonSchema: { ...full.jsonSchema, input: () => inputSchema },
             },
           },

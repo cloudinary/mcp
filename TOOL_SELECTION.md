@@ -10,6 +10,7 @@ The server has well over a hundred tools. Loading all of them into a model's con
 - [Excluding tools](#excluding-tools)
 - [Dynamic mode](#dynamic-mode)
 - [Definition quality](#definition-quality)
+- [Flat arguments](#flat-arguments)
 - [Output schemas](#output-schemas)
 - [Output format](#output-format)
 - [Query parameters](#query-parameters)
@@ -212,7 +213,7 @@ If the flag is given more than once, the last level wins.
    `quality` (`max`, `auto:best`, `auto:good`, `auto:eco`) sets how much is returned for that entry of that call. Without it, `parameters` are returned in full, a dynamic tool at its own [level](#definition-quality), and a listed tool in full, or at `eco` when it is listed at `low`.
 3. The executor with `name` and `arguments`.
 
-The server's instructions tell the model to follow these steps.
+The server's instructions tell the model to follow these steps. A tool name with a client's prefix (`mcp__cld__asset-rename`) also works in `describe_tool`.
 
 ### Mixing listed and dynamic tools
 
@@ -280,11 +281,28 @@ The most specific level wins: a parameter, then `op_<tool>` with its own `q_`, t
 
 - A tool that two presets or modules serve gets the fuller of their levels; a component without `q_` counts as the level of the whole selection. A tool that is both listed and dynamic gets the level of the component that lists it.
 - Otherwise the last value wins, and a header wins over the URL at the same step only: `cloudinary-quality: max` undoes `/mcp/core/q_auto:eco`, but not `/mcp/core,q_auto:eco`.
-- `op_<tool>.<parameter>` needs a `q_` and never adds a tool. It names the parameter without its wrapper: `eager`, not `upload_request.eager`.
+- `op_<tool>.<parameter>` needs a `q_` and never adds a tool. It takes the parameter's name alone: `eager`.
 
 For dynamic tools the level sets what `describe_tool` and [inline schemas](#inline-schemas) return; `search_tools` answers the same at every level. There, `low` is the same as `eco`.
 
 [Output schemas](#output-schemas) are not shortened and cancel most of the saving.
+
+## Flat arguments
+
+Every tool shows its parameters at one level, listed or dynamic, whatever the selection. The parameters of the request body are next to the others:
+
+```json
+{ "asset_id": "abc", "tags": "a" }
+```
+
+Earlier versions showed the body as an object of its own (`request`, `ResourceUpdateRequest`, ...). Calls written that way still work and send the same request:
+
+```json
+{ "asset_id": "abc", "ResourceUpdateRequest": { "tags": "a" } }
+```
+
+- The two forms can be combined in one call. A parameter given in both with different values is refused.
+- A body parameter whose name the tool already uses stays in its object: `transformation` of `create-transformation`, `name` of `update-upload-preset`, `external_id` of `update-metadata-field`.
 
 ## Output schemas
 

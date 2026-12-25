@@ -9,7 +9,7 @@ import { type MCPServerContext, mcpServerContext } from "../shared.js";
 import type { CatalogEntry, Tier } from "./catalog.js";
 import { normalize } from "./names.js";
 import { findParameters, inputSchemaOf, type JsonSchema, parametersOf } from "./parameters.js";
-import { definitionOf, FULL, parameterSchemaOf, summary, unknownArguments } from "./quality.js";
+import { definitionOf, FULL, parameterSchemaOf, summary, unknownArguments, validateArguments } from "./quality.js";
 import { type DynamicLevel, type InlineSchemas, type Quality, readQuality, type ToolQuality } from "./selection.js";
 
 export type DynamicOptions = {
@@ -165,20 +165,21 @@ async function executeTool(
 
   try {
     // A model that sees a shortened tool can guess a name; a dropped guess would go unnoticed.
-    const unknown = quality?.[name] ? unknownArguments(entry, args) : undefined;
-    if (unknown) return errorResult(`Invalid input for tool ${name}: ${unknown}`);
+    const strict = quality?.[name] !== undefined;
     if (!def.args) {
+      const unknown = strict ? unknownArguments(entry, args) : undefined;
+      if (unknown) return errorResult(`Invalid input for tool ${name}: ${unknown}`);
       return await def.tool(getSDK(), ctx);
     }
-    const parsed = await z.object(def.args).safeParseAsync(args ?? {});
-    if (!parsed.success) {
+    const parsed = await validateArguments(entry, args, z.object(def.args)["~standard"].validate, strict);
+    if (parsed.issues) {
       return errorResult(
         `Invalid input for tool ${name}:\n<issues>\n${
-          z.prettifyError(parsed.error)
+          z.prettifyError({ issues: parsed.issues })
         }\n</issues>`,
       );
     }
-    return await def.tool(getSDK(), parsed.data, ctx);
+    return await def.tool(getSDK(), parsed.value as Record<string, unknown>, ctx);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return errorResult(`Error executing tool ${name}: ${message}`);
@@ -271,11 +272,20 @@ function describedQuality(quality: ToolQuality = FULL): ToolQuality {
   return quality.level === "low" ? { ...quality, level: "eco" } : quality;
 }
 
+// Returns the served tool a name stands for; clients show names with a prefix, as in "mcp__cld__search-assets".
+function servedName(name: string, { dynamic, listed }: DescribeOptions): string {
+  const isServed = (n: string) => dynamic.has(n) || listed.has(n);
+  const bare = name.slice(name.lastIndexOf("__") + 2);
+  return !isServed(name) && name.includes("__") && isServed(bare) ? bare : name;
+}
+
 // Merges the requests for the same tool and quality: the parameters asked for, or undefined
 // for the whole definition. Each is answered once, so the catalog bounds the response.
-function mergeRequests(requests: DescribeRequest[], { listed, quality }: DescribeOptions) {
+function mergeRequests(requests: DescribeRequest[], options: DescribeOptions) {
+  const { listed, quality } = options;
   const merged = new Map<string, { name: string; quality: ToolQuality; parameters: Set<string> | undefined }>();
-  for (const { name, parameters, quality: asked } of requests) {
+  for (const { name: given, parameters, quality: asked } of requests) {
+    const name = servedName(given, options);
     const own = quality?.[name];
     const wanted = asked
       ? { level: readQuality(asked) }
@@ -300,7 +310,7 @@ function mergeRequests(requests: DescribeRequest[], { listed, quality }: Describ
 
 // Returns the named parameters of a tool by path, and the names it does not have.
 function pickParameters(entry: CatalogEntry, names: Set<string>, level: Quality) {
-  const all = parametersOf(inputSchemaOf(entry));
+  const all = parametersOf(entry);
   const found: Record<string, JsonSchema> = {};
   const unknown: string[] = [];
   for (const name of names) {

@@ -76,7 +76,7 @@ The generator compiles its own output before it merges these edits back, with th
 | `selection.ts` | `Selection`: parses path, query and headers; resolves them to a `ResolvedSelection` |
 | `policy.ts` | `Policy`: what the operator allows; narrows a resolved selection |
 | `dynamic.ts` | Dynamic mode: the search, describe and execute tools at levels 1-3 |
-| `parameters.ts` | The parameters of a tool, read from its input schema with the request body opened |
+| `parameters.ts` | The parameters of a tool: the flat schema the model sees, and flat calls put back into the request body the generated code takes |
 | `format.ts` | CSV output for `list-*` and `search-*` tools |
 | `server.ts` | Glue: builds the policy from CLI flags, resolves a request, creates the MCP server |
 | `cli-flags.ts` | Definitions of `--mode`, `--limit` and `--features` |
@@ -235,6 +235,7 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/selection/policy.test.ts` | `--limit`, `--features`, `--tool` and `--scope` as caps, forced dynamic mode, forbidden modes |
 | `test/selection/dynamic.test.ts` | The dynamic tools at each level, tier executors, inline schemas |
 | `test/selection/quality.test.ts` | `q_` at every step, what each level shows, `describe_tool` with parameters and quality, unknown parameters |
+| `test/selection/flat.test.ts` | Every tool called flat and wrapped, names used twice, alternatives, prefixed names in `describe_tool` |
 | `test/selection/format.test.ts` | CSV conversion and the `auto` rule |
 | `test/selection/signUpload.test.ts` | Signature test vectors, serialization, credential resolution |
 | `test/selection/builder-grid.test.ts` | The builder after one click from each preset: verified, stable, short, nothing to drop; known cases |
