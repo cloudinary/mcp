@@ -61,7 +61,7 @@ const TIER_EXECUTOR_DESCRIPTIONS: Record<Tier, string> = {
 };
 
 const SEARCH_DESCRIPTION =
-  "List the available tools. Optionally filter by search terms matched against tool name, module and the first line of the description. Best matches come first.";
+  "Find more tools. Without search terms, every one is returned; with them, the best matches come first. Terms are matched against tool name, group and the first line of the description.";
 const DESCRIBE_DESCRIPTION =
   "Get the description and input schema of one or more tools, or only the parameters you name. Call this before executing a tool for the first time.";
 const DESCRIBE_LISTED_DESCRIPTION =
@@ -86,6 +86,16 @@ const toolName = z.string().describe("The name of the tool to execute");
 const toolArguments = z.looseObject({}).optional().describe(
   "Arguments for the tool as a JSON object, matching the schema returned for the tool.",
 );
+
+// Names the groups the tools are in, as "video (live-streams, canvas), settings (triggers)".
+function groupList(entries: CatalogEntry[]): string {
+  const groups = new Map<string, Set<string>>();
+  for (const name of entries.flatMap((e) => e.subModules)) {
+    const [module = "", subModule = ""] = name.split(":");
+    groups.set(module, (groups.get(module) ?? new Set()).add(subModule));
+  }
+  return [...groups].map(([module, subModules]) => `${module} (${[...subModules].join(", ")})`).join(", ");
+}
 
 // Says which search results carry their input schema.
 function inlineNote(inlineSchemas: InlineSchemas | undefined): string {
@@ -210,14 +220,14 @@ export async function executeTier(
 }
 
 // Scores a tool against the terms: name and group matches outrank summary matches.
-// Names and groups are compared with "_" as "-"; the summary also as typed.
+// Names and groups are compared with "_" and spaces as "-"; the summary also as typed.
 function matchScore(entry: CatalogEntry, terms: string[]): number {
   const name = normalize(entry.def.name);
   const groups = normalize(entry.subModules.join(" "));
   const text = summary(entry.def.description).toLowerCase();
   let score = 0;
   for (const term of terms) {
-    const dashed = normalize(term);
+    const dashed = normalize(term).replace(/\s+/g, "-");
     if (name.includes(dashed) || groups.includes(dashed)) score += 2;
     else if (text.includes(term) || text.includes(dashed)) score += 1;
   }
@@ -252,6 +262,11 @@ function searchTools(
         ...(inline ? { input_schema: inline.inputSchema } : {}),
       };
     });
+  if (found.length === 0 && wanted.length > 0) {
+    return textResult(
+      `No match for ${terms.map((term) => `"${term}"`).join(", ")}. Tools in the tool list are not searched. Search by a group name instead: ${groupList(entries)}.`,
+    );
+  }
   return textResult(JSON.stringify(found));
 }
 
@@ -443,7 +458,7 @@ export function registerDynamicMode(
     level === 3 ? EXECUTE_TOOL : TIER_EXECUTORS[entry.tier];
 
   server.registerTool(SEARCH_TOOL, {
-    description: `${SEARCH_DESCRIPTION}${inlineNote(inlineSchemas)}`,
+    description: `${SEARCH_DESCRIPTION} Groups: ${groupList(entries)}.${inlineNote(inlineSchemas)}`,
     inputSchema: z.object({ search_terms: searchTerms }),
     annotations: { title: "Search Tools", ...READ_ONLY_HINTS },
   }, async (args) =>
@@ -511,7 +526,7 @@ function registerSingleTool(
 
   server.registerTool(SINGLE_TOOL, {
     description:
-      `Find, describe and execute Cloudinary tools. Set action to "search" to list tools (optionally with search_terms), "describe" to get the description and input schema of tools, or "execute" to run the tool called name with arguments. Describe a tool before executing it for the first time.`,
+      `Find, describe and execute Cloudinary tools. Set action to "search" to list tools (optionally with search_terms), "describe" to get the description and input schema of tools, or "execute" to run the tool called name with arguments. Describe a tool before executing it for the first time. Search terms can be the groups of the tools: ${groupList(entries)}.`,
     inputSchema: z.object({
       action: z.enum(["search", "describe", "execute"]).describe(
         "What to do",

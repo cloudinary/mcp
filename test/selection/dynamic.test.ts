@@ -16,6 +16,7 @@ import type { InlineSchemas } from "../../src/mcp-server/selection/selection.ts"
 import { isPublicCall } from "../../src/mcp-server/selection/server.ts";
 
 type Registered = {
+  description: string;
   annotations: Record<string, unknown>;
   call: (args: Record<string, unknown>) => Promise<CallToolResult>;
 };
@@ -44,11 +45,12 @@ function register(
   const server = {
     registerTool(
       name: string,
-      config: { annotations: Record<string, unknown> },
+      config: { annotations: Record<string, unknown>; description: string },
       handler: (args: unknown, ctx: unknown) => Promise<CallToolResult>,
     ) {
       tools.set(name, {
         annotations: config.annotations,
+        description: config.description,
         call: (args) =>
           handler(args, { mcpReq: { signal: new AbortController().signal } }),
       });
@@ -235,6 +237,25 @@ describe("search terms", () => {
       f.name
     );
   }
+
+  test("a space matches like a dash", async () => {
+    expect(await names("upload presets")).toEqual(await names("upload-presets"));
+  });
+
+  test("the description and an empty search name the groups on demand", async () => {
+    const groups = "assets (folders), transformations (delivery)";
+    const { tools } = register(["create-folder", "delete-folder", "get-tx-reference"]);
+    const search = tools.get("search-tools")!;
+    expect(search.description).toContain(`Groups: ${groups}.`);
+    const result = await search.call({ search_terms: ["rtmp"] });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain('No match for "rtmp"');
+    expect(textOf(result)).toContain(`${groups}.`);
+
+    const single = register(["create-folder"], { level: 1 }).tools.get("cloudinary")!;
+    expect(single.description).toContain("assets (folders)");
+    expect(textOf(await single.call({ action: "search", search_terms: ["rtmp"] }))).toContain("assets (folders)");
+  });
 
   test("an underscore matches like a dash", async () => {
     const dashed = await names("upload-presets");

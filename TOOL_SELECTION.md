@@ -200,7 +200,7 @@ If the flag is given more than once, the last level wins.
 
 ### How a model uses it
 
-1. `search-tools` with optional `search_terms`. Each result has the tool `name`, a one-paragraph `description`, its `module` (for example `video:streaming-profiles`), and `execute_with`, the executor to call.
+1. `search-tools` with optional `search_terms`. Its description names the modules and sub-modules it covers, and a search with no match answers with them. Each result has the tool `name`, a one-paragraph `description`, its `module` (for example `video:streaming-profiles`), and `execute_with`, the executor to call.
 2. `describe-tool` with `tools` for the description and input schema. `parameters` returns only the parameters it names:
 
    ```json
