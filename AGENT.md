@@ -192,7 +192,7 @@ So a regeneration that adds a tool fails the tests until the tool is grouped. Th
 ### A regeneration added, removed or renamed tools
 
 1. Run `npm test`. The catalog reports ungrouped or unknown tools.
-2. Add each new tool to a sub-module in `groups.ts`. Add it to `PRESETS.core` only if it belongs in everyday asset work; `core` is what every default connection lists, and `claude` and `chatgpt` are built from it. Every other tool is served dynamically in `default` and `claude`.
+2. Add each new tool to a sub-module in `groups.ts`. Add it to `PRESETS.core` only if it belongs in everyday asset work; `core` is what every default connection lists, and `claude` and `chatgpt` are built from it. Every other tool is served dynamically in `default` and `claude`. `ESSENTIAL_TOOLS` is the shorter list `essentials` shows: the most used tools, with the ones their results need.
 3. Remove deleted tools from `groups.ts`.
 4. For a renamed tool, replace the name in `groups.ts` and add `"old-name": "new-name"` to `ALIASES`, so selections that use the old name keep working.
 5. Check the hints of each new or changed tool in the diff of `src/mcp-server/tools/`: they decide its tier. If a hint is wrong, fix the annotation in the spec or an overlay. No test reports a tier change.

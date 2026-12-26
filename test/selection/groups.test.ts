@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { ToolCatalog } from "../../src/mcp-server/selection/catalog.ts";
 import { SelectionError } from "../../src/mcp-server/selection/errors.ts";
-import { MODULES, PRESETS } from "../../src/mcp-server/selection/groups.ts";
+import { ESSENTIAL_TOOLS, MODULES, PRESETS } from "../../src/mcp-server/selection/groups.ts";
 import { createPolicy } from "../../src/mcp-server/selection/server.ts";
 import {
   presetTools,
@@ -82,6 +82,14 @@ describe("presets", () => {
     expect(served.dynamic).toEqual(without(tools("t_all"), served.named));
     expect(served.dynamic.length).toBe(87);
     expect(split("")).toEqual(served);
+  });
+
+  test("essentials lists the most used tools and serves every other tool dynamically", () => {
+    const served = split("t_essentials");
+    expect(served.mode).toBe("dynamic");
+    expect(served.named).toEqual(sorted(ESSENTIAL_TOOLS));
+    expect(served.named.length).toBe(21);
+    expect(served.dynamic).toEqual(without(tools("t_all"), served.named));
   });
 
   test("claude is default without the generation module", () => {

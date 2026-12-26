@@ -174,6 +174,31 @@ export const MODULES: Record<string, Record<string, string[]>> = {
 // Tools that make no Cloudinary API call and need no credentials.
 export const PUBLIC_TOOLS: string[] = ["get-tx-reference"];
 
+// The most used tools, and the ones their results need.
+export const ESSENTIAL_TOOLS: string[] = [
+  "upload-asset",
+  "sign-upload",
+  "asset-rename",
+  "asset-update",
+  "delete-asset",
+  "get-asset-details",
+  "get-tx-reference",
+  "list-images",
+  "list-videos",
+  "transform-asset",
+  "manage-asset-tags",
+  "create-folder",
+  "search-folders",
+  "search-assets",
+  "visual-search-assets",
+  "get-usage-details",
+  "generate-image",
+  "generate-image-from-images",
+  "get-generation-task",
+  "generate-video-from-image",
+  "get-video-generation-job",
+];
+
 // Preset -> tool names, or a selection in the path syntax. The "all" preset is implicit.
 export const PRESETS: Record<string, string[] | string> = {
   core: [
@@ -221,6 +246,8 @@ export const PRESETS: Record<string, string[] | string> = {
   ],
   // The core tools listed, every other tool through the dynamic tools.
   default: "t_core/t_all,fl_dynamic",
+  // The most used tools listed, every other tool through the dynamic tools.
+  essentials: `${ESSENTIAL_TOOLS.map((name) => `op_${name}`).join("/")}/t_all,fl_dynamic`,
   // The connectors listed in the Claude and ChatGPT directories.
   claude: "t_default,x_generation",
   chatgpt: "t_core",

@@ -16,7 +16,7 @@ const presetNames = [...Object.keys(manifest.presets), "all"];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-const MAIN = ["default", "core", "all", "claude", "chatgpt"];
+const MAIN = ["default", "essentials", "core", "all", "claude", "chatgpt"];
 const GUIDE = "https://github.com/cloudinary/mcp/blob/main/TOOL_SELECTION.md";
 // A drawing of what each app looks like; an app without one is shown without a preview.
 const APP_PREVIEW = {
@@ -26,13 +26,14 @@ const APP_PREVIEW = {
 };
 const SKILL_HUES = ["#3448c5", "#0e9f8e", "#e0489b", "#e8770c", "#8b5cf6", "#4285f4", "#10a37f"];
 const PRESET_LABEL = {
-  default: "Default", core: "Core", all: "Everything", claude: "Claude directory", chatgpt: "ChatGPT directory",
+  default: "Default", essentials: "Essentials", core: "Core", all: "Everything", claude: "Claude directory", chatgpt: "ChatGPT directory",
   "asset-management": "Asset Management", "environment-config": "Environment Config", "structured-metadata": "Structured Metadata",
   analysis: "Analysis", "media-generation": "Media Generation", video: "Video",
 };
 // One line on what each preset is for; earlier servers share one line.
 const PRESET_NOTE = {
   default: "Core tools in the list; every other tool found through search when needed.",
+  essentials: "The most used tools in the list; every other tool found through search when needed.",
   core: "The everyday asset tools, all in the list.",
   all: "Every tool, all in the list.",
   claude: "Default without AI generation, as in the Claude directory.",

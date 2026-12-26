@@ -75,7 +75,7 @@ type Context = {
 };
 
 // Presets a custom selection may start from; any other preset is used only when it is the whole selection.
-const BASE_PRESETS = ["default", "core", "all"];
+const BASE_PRESETS = ["default", "essentials", "core", "all"];
 
 const contexts = new WeakMap<SelectionManifest, Context>();
 

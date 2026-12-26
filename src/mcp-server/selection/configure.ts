@@ -73,7 +73,7 @@ function syntaxLines(config: McpConfig): string[] {
     "",
     `To write a selection for the user: ${config.url ? `${base}/<components>` : "start --select <components>, the part of a server URL after /mcp/"}. With no components the default is served.`,
     "- Components are separated by \"/\" and add up. Items inside a component are separated by \",\" and apply to that component only; in a component of their own they apply to the whole selection.",
-    `- Select with one of: a preset (default, core, all), a module (${Object.keys(MODULES).join(", ")}), module:sub-module, or op_<tool>. One per component.`,
+    `- Select with one of: a preset (default, essentials, core, all), a module (${Object.keys(MODULES).join(", ")}), module:sub-module, or op_<tool>. One per component.`,
     "- Remove with -<item>, for example -m_video, -op_delete-asset, -destructive. readonly keeps only read-only tools.",
     "- fl_dynamic serves the tools through search instead of listing them; fl_dynamic:1 behind one tool, fl_dynamic:3 behind one executor. f_csv or f_auto return list results as CSV.",
     "- q_auto shortens tool definitions to save tokens: q_auto:best, q_auto:good (the same as q_auto), q_auto:eco, q_auto:low; q_max is the full definition. q_auto:eco:description, or :description after any other auto value, keeps the complete tool descriptions. It goes in a component, or in one of its own for the whole selection. op_<tool>.<parameter>,q_max sets one parameter.",
