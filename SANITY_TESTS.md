@@ -110,7 +110,7 @@ Expect: Array of folders with `name`, `path`, `created_at`.
 get-tx-reference
 ```
 
-Expect: Full markdown document with Cloudinary transformation rules. Verify it starts with `# Cloudinary Transformation Rules Documentation`.
+Expect: Markdown document with Cloudinary transformation rules and no SDK code. Verify it starts with `# Cloudinary Transformation Rules Documentation`, followed by the list of languages. With `language=react`, the React code is included.
 
 ---
 

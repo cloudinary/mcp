@@ -428,7 +428,7 @@ This MCP server includes four custom tools:
 
 ### `get-tx-reference`
 
-Retrieves the complete Cloudinary transformation reference documentation.
+Retrieves the Cloudinary transformation reference documentation: every rule and URL example. SDK code examples are left out; pass `language` (for example `react`) to get them in that language.
 
 **When to use:**
 
