@@ -340,7 +340,9 @@ const qualityOn = (key) => {
   const levels = new Set(toolsOf(key).map((n) => levelOf(n)));
   return levels.size === 1 ? [...levels][0] : undefined;
 };
-const costOf = (key) => (level) => toolsOf(key).reduce((total, n) => total + tokensAt(n)(level), 0);
+// The cost of the whole list at a level; set when the page is drawn.
+let listTokens = () => 0;
+const costOf = (key) => key === "all" ? listTokens : (level) => toolsOf(key).reduce((total, n) => total + tokensAt(n)(level), 0);
 
 // Sets the level of every tool ("all"), or of the tools of a key.
 function setQuality(key, quality) {
@@ -358,7 +360,7 @@ function bars(key, label) {
   const names = toolsOf(key);
   if (names.length === 0) return "";
   const quality = qualityOn(key), full = Math.max(...names.map((n) => LEVELS.indexOf(baseLevel(levelOf(n)))));
-  return `<span class="bars ${names.some((n) => state.qualities[n]) ? "own" : ""} ${quality ? "" : "mixed"}" data-steps="${key}" data-bars>${LEVELS.map((q, i) => `<i class="${i <= full ? "f" : ""}" style="height:${4 + i * 3}px"></i>`).join("")}${levelInput(quality ?? LEVELS[full], costOf(key), label, false, !quality)}</span>`;
+  return `<span class="bars ${key === "all" || names.some((n) => state.qualities[n]) ? "own" : ""} ${quality ? "" : "mixed"}" data-steps="${key}" data-bars>${LEVELS.map((q, i) => `<i class="${i <= full ? "f" : ""}" style="height:${4 + i * 3}px"></i>`).join("")}${levelInput(quality ?? LEVELS[full], costOf(key), label, false, !quality)}</span>`;
 }
 
 // Draws the levels as steps to drag across, as tall as what they cost; a range input takes the keyboard.
@@ -429,9 +431,12 @@ function render() {
 
   // Presets
   const active = [state.preset, ...presetNames].find((p) => p && !state.readonly && !state.noDestructive && sameSet(presetSets[p].named, b.wantL) && sameSet(presetSets[p].dynamic, b.wantD));
-  const chip = (p) => `<button class="chip" data-p="${p}" aria-pressed="${active === p}">${PRESET_LABEL[p] ?? title(p)}<small>${presetSets[p].named.size}${presetSets[p].dynamic.size ? " + " + presetSets[p].dynamic.size : ""}</small></button>`;
-  $("start").innerHTML = `<span class="lead">Start from</span>${MAIN.map(chip).join("")}<span class="break"></span><span class="lead">Earlier servers</span>${presetNames.filter((p) => !MAIN.includes(p)).map(chip).join("")}<span class="note">This server replaces the earlier Cloudinary MCP servers: pick one to keep its tools.</span>`;
-  document.querySelectorAll(".chip").forEach((el) => el.onclick = () => { load(el.dataset.p === "default" ? "/mcp" : "/mcp/" + el.dataset.p); state.error = ""; render(); });
+  const chipOf = (attrs, label, on, listed, demand) => `<span class="chipw ${on ? "on" : ""}"><button class="chip" ${attrs} aria-pressed="${on}">${label}<small>${listed.size}${demand.size ? " + " + demand.size : ""}</small></button>${on ? '<span id="presetbars"></span>' : ""}</span>`;
+  const chip = (p) => chipOf(`data-p="${p}"`, PRESET_LABEL[p] ?? title(p), active === p, presetSets[p].named, presetSets[p].dynamic);
+  $("start").innerHTML = `<span class="lead">Start from</span>${MAIN.map(chip).join("")}${active || b.empty ? "" : chipOf('id="ownchip"', "Your selection", true, b.wantL, b.wantD)}<span class="break"></span><span class="lead">Earlier servers</span>${presetNames.filter((p) => !MAIN.includes(p)).map(chip).join("")}<span class="note">This server replaces the earlier Cloudinary MCP servers: pick one to keep its tools.</span>`;
+  if ($("ownchip")) $("ownchip").onclick = () => { state.custom = true; render(); };
+  // Another preset keeps the level of every tool.
+  document.querySelectorAll(".chip[data-p]").forEach((el) => el.onclick = () => { const { quality } = state; load(el.dataset.p === "default" ? "/mcp" : "/mcp/" + el.dataset.p); state.quality = quality; state.error = ""; render(); });
   // Hover card for a preset: what it is for, and its tools per module.
   const presetTip = (el) => {
     if (!matchMedia("(hover: hover)").matches) return;
@@ -449,7 +454,7 @@ function render() {
       <div class="pt-key"><span><b></b>listed</span>${set.dynamic.size ? "<span><em></em>on demand</span>" : ""}</div>`;
     placeTip(tip, el);
   };
-  document.querySelectorAll(".chip").forEach((el) => { el.onmouseenter = el.onfocus = () => presetTip(el); el.onmouseleave = el.onblur = () => { $("wtip").hidden = true; }; });
+  document.querySelectorAll(".chip[data-p]").forEach((el) => { el.onmouseenter = el.onfocus = () => presetTip(el); el.onmouseleave = el.onblur = () => { $("wtip").hidden = true; }; });
 
   // Cards
   const q = state.q.trim().toLowerCase();
@@ -609,7 +614,9 @@ function render() {
     return [...Object.keys(manifest.modules).map((m) => [HUES[m] ?? "var(--brand)", sum(listed.filter((n) => byName.get(n).module === m), of)]),
       ["var(--demand-line)", metaSize(metaTools(b.wantL, b.wantD, q))], ["var(--text-3)", outChars]].filter(([, c]) => c);
   };
-  $("steps").innerHTML = steps({ key: "all", quality: state.quality, tokensAt: (level) => sum(partsAt(level), ([, c]) => c) / CLAUDE_CHARS_PER_TOKEN, partsAt, label: "Definitions of every tool", height: 110 });
+  listTokens = (level) => sum(partsAt(level), ([, c]) => c) / CLAUDE_CHARS_PER_TOKEN;
+  if ($("presetbars")) $("presetbars").outerHTML = bars("all", `Definitions of ${active ? PRESET_LABEL[active] ?? title(active) : "your selection"}`);
+  $("steps").innerHTML = steps({ key: "all", quality: state.quality, tokensAt: listTokens, partsAt, label: "Definitions of every tool", height: 110 });
   $("mlegend").innerHTML = parts.filter(([, , c]) => c).map(([name, hue, c]) => `<span><i style="background:${hue}"></i>${name} ~${short(c / CLAUDE_CHARS_PER_TOKEN)}</span>`).join("");
   if (live) {
     const partOf = (n, key, i) => (live.defs.get(n)?.[key] ?? 0) - byName.get(n).sizes.max[i] + byName.get(n).sizes[levelOf(n)][i];
@@ -913,7 +920,7 @@ let drag = null;
 function levelTip(el) {
   if (!el || !("bars" in el.dataset) || !matchMedia("(hover: hover)").matches) return;
   const key = el.dataset.steps, names = toolsOf(key), cost = costOf(key), quality = qualityOn(key), own = names.some((n) => state.qualities[n]);
-  $("wtip").innerHTML = `<div class="wt-why" style="margin:0 0 4px">${key.includes(":") ? `${names.length} tool${names.length === 1 ? "" : "s"}${quality ? "" : ", different levels"}` : own ? "Its own level" : "Same as every tool"}</div><div class="lv-rows">${[...LEVELS].reverse().map((q) =>
+  $("wtip").innerHTML = `<div class="wt-why" style="margin:0 0 4px">${key === "all" ? "Every tool" : key.includes(":") ? `${names.length} tool${names.length === 1 ? "" : "s"}${quality ? "" : ", different levels"}` : own ? "Its own level" : "Same as every tool"}</div><div class="lv-rows">${[...LEVELS].reverse().map((q) =>
     `<span class="${quality && q === baseLevel(quality) ? "on" : ""}">${levelName(q)}<b>~${short(cost(q))}</b></span>`).join("")}</div>`;
   placeTip($("wtip"), el);
 }
