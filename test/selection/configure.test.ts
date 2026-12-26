@@ -22,7 +22,7 @@ async function call(req: Request | undefined, executor = false): Promise<CallToo
   const { server } = createServerForRequest(req, { logger: createConsoleLogger("error") });
   const tools = (server as unknown as { _registeredTools: Tools })._registeredTools;
   if (!executor) return tools[CONFIGURE_TOOL]!.handler(ctx);
-  return tools["execute_read"]!.handler({ name: CONFIGURE_TOOL, arguments: {} }, ctx);
+  return tools["execute-read"]!.handler({ name: CONFIGURE_TOOL, arguments: {} }, ctx);
 }
 
 const configOf = (result: CallToolResult) => result.structuredContent as McpConfig;

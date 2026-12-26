@@ -16,6 +16,11 @@ export function normalize(name: string): string {
   return name.trim().toLowerCase().replace(/_/g, "-");
 }
 
+// Returns the name of a tool or group in the form used for comparison: "listTags" and "list_tags" as "listtags".
+export function nameKey(name: string): string {
+  return normalize(name).replace(/-/g, "");
+}
+
 // Tiers an exclude can name.
 export const TIERS = ["write", "destructive"];
 

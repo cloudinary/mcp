@@ -75,30 +75,30 @@ const READ = ["get-tx-reference", "search-assets"];
 describe("level 2: an executor per tier", () => {
   test("registers search, describe and the executors in use", () => {
     expect([...register(MIXED).tools.keys()]).toEqual([
-      "search_tools",
-      "describe_tool",
-      "execute_read",
-      "execute_write",
-      "execute_destructive",
+      "search-tools",
+      "describe-tool",
+      "execute-read",
+      "execute-write",
+      "execute-destructive",
     ]);
     expect([...register(READ).tools.keys()]).toEqual([
-      "search_tools",
-      "describe_tool",
-      "execute_read",
+      "search-tools",
+      "describe-tool",
+      "execute-read",
     ]);
   });
 
   test("each executor carries its tier's hints", () => {
     const { tools } = register(MIXED);
-    expect(tools.get("execute_read")?.annotations).toMatchObject({
+    expect(tools.get("execute-read")?.annotations).toMatchObject({
       readOnlyHint: true,
       destructiveHint: false,
     });
-    expect(tools.get("execute_write")?.annotations).toMatchObject({
+    expect(tools.get("execute-write")?.annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: false,
     });
-    expect(tools.get("execute_destructive")?.annotations).toMatchObject({
+    expect(tools.get("execute-destructive")?.annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
     });
@@ -106,21 +106,49 @@ describe("level 2: an executor per tier", () => {
 
   test("search names the executor of each tool", async () => {
     const { tools } = register(MIXED);
-    const found = JSON.parse(textOf(await tools.get("search_tools")!.call({})));
+    const found = JSON.parse(textOf(await tools.get("search-tools")!.call({})));
     expect(found.map((f: { execute_with: string }) => f.execute_with)).toEqual([
-      "execute_read",
-      "execute_read",
-      "execute_write",
-      "execute_destructive",
+      "execute-read",
+      "execute-read",
+      "execute-write",
+      "execute-destructive",
     ]);
+  });
+});
+
+describe("tool names in the executors", () => {
+  const STYLES = ["create_folder", "createFolder", "CreateFolder", "CREATE-FOLDER", "mcp__cld__create_folder"];
+
+  test("every style runs the tool, at every level", async () => {
+    const executors = { 1: "cloudinary", 2: "execute-write", 3: "execute" } as const;
+    for (const level of [1, 2, 3] as const) {
+      const { tools, calls } = register(MIXED, { level });
+      for (const name of STYLES) {
+        const args = { name, arguments: { folder: "a" }, ...(level === 1 ? { action: "execute" } : {}) };
+        expect(textOf(await tools.get(executors[level])!.call(args))).toBe("ran create-folder");
+      }
+      expect(calls).toHaveLength(STYLES.length);
+    }
+  });
+
+  test("a style does not pass the tier or the selection", async () => {
+    const { tools, calls } = register(MIXED);
+    const read = async (name: string) =>
+      textOf(await tools.get("execute-read")!.call({ name, arguments: { folder: "a" } }));
+    expect(await read("deleteFolder")).toBe(
+      "Tool delete-folder is destructive. Call it with execute-destructive, not execute-read.",
+    );
+    // A tool of the catalog that this connection does not serve.
+    for (const name of ["deleteAsset", "xcreate-folder", "", "__"]) expect(await read(name)).toStartWith(`Unknown tool: ${name}.`);
+    expect(calls).toEqual([]);
   });
 });
 
 describe("level 3: one executor", () => {
   test("registers search, describe and execute", () => {
     expect([...register(MIXED, { level: 3 }).tools.keys()]).toEqual([
-      "search_tools",
-      "describe_tool",
+      "search-tools",
+      "describe-tool",
       "execute",
     ]);
   });
@@ -200,7 +228,7 @@ describe("level 1: one tool", () => {
 describe("search terms", () => {
   async function names(term: string) {
     const { tools } = register(catalog.toolNames);
-    const result = await tools.get("search_tools")!.call({
+    const result = await tools.get("search-tools")!.call({
       search_terms: [term],
     });
     return (JSON.parse(textOf(result)) as { name: string }[]).map((f) =>
@@ -224,8 +252,8 @@ describe("describe", () => {
   test("a tool named many times is answered once, at every level", async () => {
     const requests = Array.from({ length: 300 }, () => ({ name: "upload-asset" }));
     const calls = [
-      ["describe_tool", { level: 2 }, { tools: requests }],
-      ["describe_tool", { level: 3 }, { tools: requests }],
+      ["describe-tool", { level: 2 }, { tools: requests }],
+      ["describe-tool", { level: 3 }, { tools: requests }],
       ["cloudinary", { level: 1 }, { action: "describe", tools: requests }],
     ] as const;
     for (const [tool, options, args] of calls) {
@@ -237,7 +265,7 @@ describe("describe", () => {
 
   type Request = { name: string; parameters?: string[] };
   const describeAll = (requests: Request[]) =>
-    register(catalog.toolNames).tools.get("describe_tool")!.call({ tools: requests });
+    register(catalog.toolNames).tools.get("describe-tool")!.call({ tools: requests });
   const describeOk = async (requests: Request[]) =>
     JSON.parse(textOf(await describeAll(requests)));
 
@@ -248,7 +276,7 @@ describe("describe", () => {
     expect(JSON.parse(text)).toEqual([{
       name: "asset-rename",
       description: entry.def.description,
-      execute_with: "execute_destructive",
+      execute_with: "execute-destructive",
       input_schema: inputSchemaOf(entry),
     }]);
   });
@@ -351,7 +379,7 @@ describe("describe", () => {
 describe("search results", () => {
   test("every result shows its full module name, without indentation", async () => {
     const { tools } = register(catalog.toolNames);
-    const text = textOf(await tools.get("search_tools")!.call({ search_terms: ["video"] }));
+    const text = textOf(await tools.get("search-tools")!.call({ search_terms: ["video"] }));
     expect(text).not.toContain("\n");
     const found = JSON.parse(text) as { name: string; module: string; description: string }[];
     for (const f of found) {
@@ -366,7 +394,7 @@ describe("inline schemas", () => {
 
   async function search(inlineSchemas: InlineSchemas | undefined, terms?: string[]) {
     const { tools } = register(ALL, { inlineSchemas });
-    const result = await tools.get("search_tools")!.call(
+    const result = await tools.get("search-tools")!.call(
       terms ? { search_terms: terms } : {},
     );
     return JSON.parse(textOf(result)) as { input_schema?: unknown }[];
@@ -397,9 +425,9 @@ describe("inline schemas", () => {
 describe("instructions", () => {
   test("each level names its own tools", () => {
     expect(dynamicInstructions(1, false)).toContain("the cloudinary tool");
-    expect(dynamicInstructions(2, false)).toContain("execute_destructive");
+    expect(dynamicInstructions(2, false)).toContain("execute-destructive");
     expect(dynamicInstructions(3, false)).toContain("Call execute with");
-    expect(dynamicInstructions(3, false)).not.toContain("execute_read");
+    expect(dynamicInstructions(3, false)).not.toContain("execute-read");
   });
 
   test("the wording says whether some tools are listed directly", () => {
@@ -418,8 +446,8 @@ describe("calls that need no credentials", () => {
   });
 
   test("search and describe at levels 2 and 3", () => {
-    expect(isPublicCall("search_tools", { search_terms: ["upload"] })).toBe(true);
-    expect(isPublicCall("describe_tool", { tools: [{ name: "upload-asset" }] })).toBe(true);
+    expect(isPublicCall("search-tools", { search_terms: ["upload"] })).toBe(true);
+    expect(isPublicCall("describe-tool", { tools: [{ name: "upload-asset" }] })).toBe(true);
   });
 
   test("the level 1 tool only for search and describe", () => {
@@ -431,7 +459,7 @@ describe("calls that need no credentials", () => {
   });
 
   test("executors are never public, whatever they run", () => {
-    for (const executor of ["execute", "execute_read", "execute_write", "execute_destructive"]) {
+    for (const executor of ["execute", "execute-read", "execute-write", "execute-destructive"]) {
       expect(isPublicCall(executor, { name: "get-tx-reference" })).toBe(false);
     }
   });

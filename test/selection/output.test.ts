@@ -105,7 +105,7 @@ describe("output_schemas flag", () => {
   test("covers only the listed part of a mixed selection", () => {
     const names = declared("/mcp/core/video,fl_dynamic/fl_output_schemas");
     expect(names).toContain("get-asset-details");
-    expect(names).not.toContain("search_tools");
+    expect(names).not.toContain("search-tools");
   });
 });
 

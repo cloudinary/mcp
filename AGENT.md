@@ -180,7 +180,7 @@ Each rule below was a deliberate choice. Read the reason before changing one. `T
 |---|---|
 | Every grouped, preset or alias name is a real tool | `Unknown tool` |
 | Every tool is in at least one sub-module | `Tools with no sub-module` |
-| No two tools, and no two groups, differ only by case or `_`/`-` | `names ... are read as the same name` |
+| No two tools, and no two groups, differ only by case, `_` or `-` | `names ... are read as the same name` |
 | No group is named `readonly` or starts with a syntax key (`m_`, `t_`, `op_`, `x_`, `fl_`, `f_`) | `Reserved group names` |
 | No alias is also a tool name | `Alias ... is also a tool name` |
 | Every public tool is a real tool | `Unknown tool` |
@@ -235,8 +235,8 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/selection/syntax.test.ts` | Keys, plain words, forgiving names, query as path continuation, levels, formats |
 | `test/selection/policy.test.ts` | `--limit`, `--features`, `--tool` and `--scope` as caps, forced dynamic mode, forbidden modes |
 | `test/selection/dynamic.test.ts` | The dynamic tools at each level, tier executors, inline schemas |
-| `test/selection/quality.test.ts` | `q_` at every step, what each level shows, `describe_tool` with parameters and quality, unknown parameters |
-| `test/selection/flat.test.ts` | Every tool called flat and wrapped, names used twice, alternatives, prefixed names in `describe_tool` |
+| `test/selection/quality.test.ts` | `q_` at every step, what each level shows, `describe-tool` with parameters and quality, unknown parameters |
+| `test/selection/flat.test.ts` | Every tool called flat and wrapped, names used twice, alternatives, names in any style in `describe-tool` and the executors |
 | `test/selection/format.test.ts` | CSV conversion and the `auto` rule |
 | `test/selection/signUpload.test.ts` | Signature test vectors, serialization, credential resolution |
 | `test/selection/builder-grid.test.ts` | The builder after one click from each preset: verified, stable, short, nothing to drop; known cases |

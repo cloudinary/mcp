@@ -379,15 +379,15 @@ describe("served definitions", () => {
     };
   }
 
-  test("listed tools are short, point to describe_tool, and keep everything else", async () => {
+  test("listed tools are short, point to describe-tool, and keep everything else", async () => {
     const full = await serve("/mcp/core").list();
     const short = await serve("/mcp/core/q_auto:eco").list();
-    expect(short.map((t) => t.name)).toEqual([...full.map((t) => t.name), "describe_tool"]);
+    expect(short.map((t) => t.name)).toEqual([...full.map((t) => t.name), "describe-tool"]);
     for (const [i, tool] of full.entries()) {
       const { description, inputSchema, ...rest } = short[i]!;
       const { description: _d, inputSchema: _s, ...fullRest } = tool;
       expect(rest).toEqual(fullRest);
-      expect(description).toEndWith("Full parameters: describe_tool.");
+      expect(description).toEndWith("Full parameters: describe-tool.");
       expect(inputSchema["type"]).toBe("object");
     }
   });
@@ -400,25 +400,25 @@ describe("served definitions", () => {
         const { description, ...rest } = tool;
         const { description: _d, ...shortRest } = short![i]!;
         expect(rest).toEqual(shortRest);
-        if (tool.name === "describe_tool") continue;
+        if (tool.name === "describe-tool") continue;
         // The choice between parameters is a note, not a part of the description.
         const choice = choiceOf(entry(tool.name));
         expect(description).toStartWith(full.get(tool.name)!.replace(choice ? `\n\n${choice}` : "", ""));
-        expect(description).toEndWith("\n\nFull parameters: describe_tool.");
+        expect(description).toEndWith("\n\nFull parameters: describe-tool.");
         if (choice && plain !== "low") expect(description).toContain(choice);
       }
     }
   }, 30000);
 
-  test("describe_tool and inline schemas follow :description, and search results without a schema do not", async () => {
+  test("describe-tool and inline schemas follow :description, and search results without a schema do not", async () => {
     const PERMANENT = "Permanently deletes the specified metadata field and all its associated data.";
     for (const value of ["auto", "auto:eco", "auto:low"]) {
       for (const [end, complete] of [["", false], [":description", true]] as const) {
         const path = `/mcp/all/fl_dynamic/q_${value}${end}`;
-        const described = await serve(path).call("describe_tool", { tools: [{ name: "delete-metadata-field" }] });
+        const described = await serve(path).call("describe-tool", { tools: [{ name: "delete-metadata-field" }] });
         expect(described.text.includes(PERMANENT)).toBe(complete);
         expect(JSON.parse(described.text)[0].input_schema.properties).toHaveProperty("external_id");
-        const search = (p: string) => serve(p).call("search_tools", { search_terms: ["delete-metadata-field"] });
+        const search = (p: string) => serve(p).call("search-tools", { search_terms: ["delete-metadata-field"] });
         expect((await search(`${path}/fl_inline_schemas:1`)).text.includes(PERMANENT)).toBe(complete);
         expect((await search(path)).text).not.toContain(PERMANENT);
       }
@@ -435,7 +435,7 @@ describe("served definitions", () => {
 
   test("the pointer names the tool that exists at level 1", async () => {
     const tools = await serve("/mcp/core/video,fl_dynamic:1/q_auto").list();
-    expect(tools.map((t) => t.name)).not.toContain("describe_tool");
+    expect(tools.map((t) => t.name)).not.toContain("describe-tool");
     expect(tools.find((t) => t.name === CORE)!.description)
       .toEndWith('Full parameters: cloudinary with action "describe".');
   });
@@ -452,14 +452,14 @@ describe("served definitions", () => {
     expect(checked.text).not.toContain("Unknown parameters");
 
     const dynamic = await serve("/mcp/all/fl_dynamic/q_auto:eco")
-      .call("execute_destructive", { name: "asset-rename", arguments: args({ overwite: false }) });
+      .call("execute-destructive", { name: "asset-rename", arguments: args({ overwite: false }) });
     expect(dynamic.error).toBe(true);
     expect(dynamic.text).toContain("Unknown parameters: overwite.");
   });
 
   type Described = { name: string; description?: string; execute_with?: string; call?: string; input_schema?: JsonSchema; parameters?: Record<string, JsonSchema> };
   const describeWith = async (path: string, tools: unknown[]) =>
-    JSON.parse((await serve(path).call("describe_tool", { tools })).text) as Described[];
+    JSON.parse((await serve(path).call("describe-tool", { tools })).text) as Described[];
   const names = (d: Described) => shownIn(d.input_schema).map(([name]) => name);
 
   test("a listed tool is described above its level in the list", async () => {
@@ -485,7 +485,7 @@ describe("served definitions", () => {
   test("a dynamic tool is described at its own level, and low as eco", async () => {
     for (const [value, count] of [["max", 11], ["auto", 11], ["auto:eco", 3], ["auto:low", 3]] as const) {
       const [found] = await describeWith(`/mcp/all/fl_dynamic/q_${value}`, [{ name: "asset-rename" }]);
-      expect(found!.execute_with).toBe("execute_destructive");
+      expect(found!.execute_with).toBe("execute-destructive");
       expect(names(found!)).toHaveLength(count);
     }
     const [own] = await describeWith("/mcp/all/fl_dynamic/q_auto:eco/op_asset-rename.type,q_max", [{ name: "asset-rename" }]);
@@ -510,13 +510,13 @@ describe("served definitions", () => {
 
   test("describe takes only its own values", async () => {
     for (const quality of ["auto:low", "auto:max", "80"]) {
-      const result = await serve("/mcp/core/q_auto").call("describe_tool", { tools: [{ name: "asset-rename", quality }] });
+      const result = await serve("/mcp/core/q_auto").call("describe-tool", { tools: [{ name: "asset-rename", quality }] });
       expect(result.error).toBe(true);
     }
   });
 
   test("search is the same at every level, and inline schemas follow it", async () => {
-    const search = async (path: string, name = "search_tools") =>
+    const search = async (path: string, name = "search-tools") =>
       (await serve(path).call(name, { search_terms: ["upload"] })).text;
     const plain = await search("/mcp/all/fl_dynamic");
     for (const value of ["max", "auto", "auto:eco", "auto:low"]) {
@@ -531,7 +531,7 @@ describe("served definitions", () => {
 
   test("output schemas stay whole", async () => {
     const outputs = async (path: string) =>
-      (await serve(path).list()).filter((t) => t.name !== "describe_tool").map((t) => (t as { outputSchema?: unknown }).outputSchema);
+      (await serve(path).list()).filter((t) => t.name !== "describe-tool").map((t) => (t as { outputSchema?: unknown }).outputSchema);
     expect(await outputs("/mcp/core/fl_output_schemas/q_auto:eco")).toEqual(await outputs("/mcp/core/fl_output_schemas"));
   });
 });

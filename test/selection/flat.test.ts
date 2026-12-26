@@ -218,13 +218,13 @@ describe("served tools", () => {
     }
   });
 
-  test("describe_tool takes the name a client shows", async () => {
+  test("describe-tool takes the name in any style and as a client shows it", async () => {
     const describeTool = async (names: string[]) =>
       (await serve("/mcp/core/q_auto").send("tools/call", {
-        name: "describe_tool",
+        name: "describe-tool",
         arguments: { tools: names.map((name) => ({ name })) },
       })).content![0]!.text;
-    const found = JSON.parse(await describeTool(["mcp__cld__asset-rename", "asset-rename"])) as { name: string }[];
+    const found = JSON.parse(await describeTool(["mcp__cld__asset-rename", "mcp__cld__asset_rename", "asset-rename", "AssetRename"])) as { name: string }[];
     expect(found.map((f) => f.name)).toEqual(["asset-rename"]);
     expect(await describeTool(["mcp__cld__no-such-tool"])).toBe("Unknown tools: mcp__cld__no-such-tool");
   });

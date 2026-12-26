@@ -52,10 +52,17 @@ const ROUTER_JS = /* js */ `
     if (args.action !== undefined && args.action !== "execute") return null;
     return { name: args.name, arguments: args.arguments || {} };
   };
+  // The tool a name stands for, matched as the executors do.
+  var servedName = function(given) {
+    var key = function(n) { return n.trim().toLowerCase().replace(/[-_]/g, ""); };
+    var find = function(k) { return Object.keys(TOOLS).find(function(n) { return key(n) === k; }); };
+    return find(key(given)) || find(key(given.replace(/^[^]*__/, "")));
+  };
   var open = function(call, input) {
-    var app = TOOLS[call.name];
+    var name = servedName(call.name);
+    var app = TOOLS[name];
     if (!app || !PAGES[app]) return;
-    window.__MCP_TOOL_NAME__ = call.name;
+    window.__MCP_TOOL_NAME__ = name;
     window.__MCP_ROUTED__ = {
       init: init,
       messages: [{ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: Object.assign({}, input, { arguments: call.arguments }) }],

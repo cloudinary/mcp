@@ -47,7 +47,7 @@ describe("where it is served", () => {
   });
 
   for (const [path, executor, extra] of [
-    ["/mcp", "execute_read", {}],
+    ["/mcp", "execute-read", {}],
     ["/mcp/all,fl_dynamic:3", "execute", {}],
     ["/mcp/all,fl_dynamic:1", "cloudinary", { action: "execute" }],
   ] as const) {
@@ -59,7 +59,7 @@ describe("where it is served", () => {
       expect((result.structuredContent as { name: string }).name).toBe("list-images");
       const search = executor === "cloudinary"
         ? await tools[executor]!.handler({ action: "search", search_terms: ["describe"] }, ctx)
-        : await tools["search_tools"]!.handler({ search_terms: ["describe"] }, ctx);
+        : await tools["search-tools"]!.handler({ search_terms: ["describe"] }, ctx);
       expect(JSON.stringify(search)).not.toContain(DESCRIBE_MCP_TOOL);
     });
   }

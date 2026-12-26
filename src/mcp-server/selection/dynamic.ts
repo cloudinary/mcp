@@ -7,7 +7,7 @@ import * as z from "zod";
 import type { CloudinaryCore } from "../../core.js";
 import { type MCPServerContext, mcpServerContext } from "../shared.js";
 import type { CatalogEntry, Tier } from "./catalog.js";
-import { normalize } from "./names.js";
+import { nameKey, normalize } from "./names.js";
 import { findParameters, inputSchemaOf, type JsonSchema, parametersOf } from "./parameters.js";
 import { definitionOf, FULL, parameterSchemaOf, summary, unknownArguments, validateArguments } from "./quality.js";
 import { type DynamicLevel, hasDescription, type InlineSchemas, type Level, levelOf, qualityOf, readQuality, type ToolQuality } from "./selection.js";
@@ -26,8 +26,8 @@ export type DynamicOptions = {
   quality?: Record<string, ToolQuality> | undefined;
 };
 
-const SEARCH_TOOL = "search_tools";
-const DESCRIBE_TOOL = "describe_tool";
+const SEARCH_TOOL = "search-tools";
+const DESCRIBE_TOOL = "describe-tool";
 // The one executor of level 3.
 const EXECUTE_TOOL = "execute";
 // The one tool of level 1.
@@ -47,9 +47,9 @@ export function isPublicDynamicCall(name: string, args: unknown): boolean {
 const TIERS: Tier[] = ["read", "write", "destructive"];
 
 const TIER_EXECUTORS: Record<Tier, string> = {
-  read: "execute_read",
-  write: "execute_write",
-  destructive: "execute_destructive",
+  read: "execute-read",
+  write: "execute-write",
+  destructive: "execute-destructive",
 };
 
 const TIER_EXECUTOR_DESCRIPTIONS: Record<Tier, string> = {
@@ -149,12 +149,13 @@ function errorResult(text: string): CallToolResult {
 // Runs a selected tool after validating its arguments.
 async function executeTool(
   selected: Map<string, CatalogEntry>,
-  name: string,
+  given: string,
   args: unknown,
   getSDK: () => CloudinaryCore,
   ctx: MCPServerContext,
   quality: DynamicOptions["quality"],
 ): Promise<CallToolResult> {
+  const name = servedNames(selected)(given);
   const entry = selected.get(name);
   const def = entry?.def;
   if (!def) {
@@ -190,12 +191,13 @@ async function executeTool(
 export async function executeTier(
   tier: Tier,
   selected: Map<string, CatalogEntry>,
-  name: string,
+  given: string,
   args: unknown,
   getSDK: () => CloudinaryCore,
   ctx: MCPServerContext,
   quality?: DynamicOptions["quality"],
 ): Promise<CallToolResult> {
+  const name = servedNames(selected)(given);
   const entry = selected.get(name);
   if (entry && entry.tier !== tier) {
     return errorResult(
@@ -281,20 +283,21 @@ function listedToolQuality(quality: ToolQuality = FULL): ToolQuality {
   return level === "eco" ? { level: "good" } : FULL;
 }
 
-// Returns the served tool a name stands for; clients show names with a prefix, as in "mcp__cld__search-assets".
-function servedName(name: string, { dynamic, listed }: DescribeOptions): string {
-  const isServed = (n: string) => dynamic.has(n) || listed.has(n);
-  const bare = name.slice(name.lastIndexOf("__") + 2);
-  return !isServed(name) && name.includes("__") && isServed(bare) ? bare : name;
+// Finds the served tool a name stands for, in any style and with a client's prefix, as in "mcp__cld__search_assets".
+// A name that stands for none is returned as given.
+function servedNames(...served: Map<string, CatalogEntry>[]): (given: string) => string {
+  const names = new Map(served.flatMap((tools) => [...tools.keys()]).map((name) => [nameKey(name), name]));
+  return (given) => names.get(nameKey(given)) ?? names.get(nameKey(given.replace(/^.*__/s, ""))) ?? given;
 }
 
 // Merges the requests for the same tool and quality: the parameters asked for, or undefined
 // for the whole definition. Each is answered once, so the catalog bounds the response.
 function mergeRequests(requests: DescribeRequest[], options: DescribeOptions) {
-  const { listed, quality } = options;
+  const { dynamic, listed, quality } = options;
+  const servedName = servedNames(dynamic, listed);
   const merged = new Map<string, { name: string; quality: ToolQuality; parameters: Set<string> | undefined }>();
   for (const { name: given, parameters, quality: asked } of requests) {
-    const name = servedName(given, options);
+    const name = servedName(given);
     const own = quality?.[name];
     const wanted = asked
       ? { level: readQuality(asked) }

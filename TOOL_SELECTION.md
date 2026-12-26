@@ -104,7 +104,7 @@ These presets are written over modules, so they gain a tool when one of their mo
 | `/mcp/video` | The `video` preset, the tools of the earlier video server |
 | `/mcp/m_video` | The `video` module |
 
-To see exactly which tools a selection serves, connect to it and list the tools, or use `search_tools` in [dynamic mode](#dynamic-mode).
+To see exactly which tools a selection serves, connect to it and list the tools, or use `search-tools` in [dynamic mode](#dynamic-mode).
 
 ### Tiers
 
@@ -148,7 +148,7 @@ The keyed forms (`t_`, `m_`) and the plain words select the same thing. Use the 
 
 - **Components add up.** `/mcp/core/video` serves the tools of `core` and the tools of `video`.
 - **One selecting item per component.** A component holds at most one preset, module or tool. `/mcp/core,video` is an error; write `/mcp/core/video`.
-- **Names are forgiving.** Matching ignores case and treats `_` and `-` as the same: `Asset_Management`, `asset-management` and `ASSET-MANAGEMENT` are one preset, and `op_upload_asset` is `upload-asset`.
+- **Names are forgiving.** Matching a preset, module or tool ignores case, `_` and `-`: `Asset_Management`, `asset-management` and `assetManagement` are one preset, and `op_upload_asset` and `op_uploadAsset` are `upload-asset`.
 - **Unknown names are errors.** A typo returns HTTP 400 with the list of valid names, not a silently smaller tool list.
 - **No selection means `default`.** Excludes, flags, formats and qualities alone do not replace the default: `/mcp/readonly` is the read-only part of `default`.
 - **Listed wins.** A tool that one component lists and another serves dynamically is listed: `/mcp/default/video` lists `core` and `video`, and leaves the rest to the dynamic tools.
@@ -191,17 +191,17 @@ Turn it on with the `dynamic` flag. An optional level chooses the layout:
 | Flag | Tools listed | Use when |
 |---|---|---|
 | `fl_dynamic:1` | `cloudinary` (with `action`: `search`, `describe` or `execute`) | The client has a tight tool budget |
-| `fl_dynamic:2` or `fl_dynamic` | `search_tools`, `describe_tool`, `execute_read`, `execute_write`, `execute_destructive` | The client approves tool calls by tool; reads can be auto-approved and destructive calls always confirmed |
-| `fl_dynamic:3` | `search_tools`, `describe_tool`, `execute` | You want the smallest familiar layout |
+| `fl_dynamic:2` or `fl_dynamic` | `search-tools`, `describe-tool`, `execute-read`, `execute-write`, `execute-destructive` | The client approves tool calls by tool; reads can be auto-approved and destructive calls always confirmed |
+| `fl_dynamic:3` | `search-tools`, `describe-tool`, `execute` | You want the smallest familiar layout |
 
-At level 2 an executor is listed only if the selection has tools of its tier, and each executor refuses tools of another tier. `/mcp/all/readonly/fl_dynamic` lists `search_tools`, `describe_tool` and `execute_read`.
+At level 2 an executor is listed only if the selection has tools of its tier, and each executor refuses tools of another tier. `/mcp/all/readonly/fl_dynamic` lists `search-tools`, `describe-tool` and `execute-read`.
 
 If the flag is given more than once, the last level wins.
 
 ### How a model uses it
 
-1. `search_tools` with optional `search_terms`. Each result has the tool `name`, a one-paragraph `description`, its `module` (for example `video:streaming-profiles`), and `execute_with`, the executor to call.
-2. `describe_tool` with `tools` for the description and input schema. `parameters` returns only the parameters it names:
+1. `search-tools` with optional `search_terms`. Each result has the tool `name`, a one-paragraph `description`, its `module` (for example `video:streaming-profiles`), and `execute_with`, the executor to call.
+2. `describe-tool` with `tools` for the description and input schema. `parameters` returns only the parameters it names:
 
    ```json
    { "tools": [
@@ -213,7 +213,7 @@ If the flag is given more than once, the last level wins.
    `quality` (`max`, `auto:best`, `auto:good`, `auto:eco`) sets how much is returned for that entry of that call. Without it, `parameters` are returned in full, a dynamic tool at its own [level](#definition-quality), and a listed tool one step above the list: at `eco` when it is listed at `low`, at `good` when it is listed at `eco`, and in full otherwise.
 3. The executor with `name` and `arguments`.
 
-The server's instructions tell the model to follow these steps. A tool name with a client's prefix (`mcp__cld__asset-rename`) also works in `describe_tool`.
+The server's instructions tell the model to follow these steps. `describe-tool` and the executors also take a tool name in another style (`asset_rename`, `assetRename`) or with a client's prefix (`mcp__cld__asset-rename`).
 
 ### Mixing listed and dynamic tools
 
@@ -223,13 +223,13 @@ Put `fl_dynamic` inside a component to serve only that component through the dyn
 /mcp/core/video,fl_dynamic
 ```
 
-`core` is listed as usual; the `video` tools that are not already in `core` are reached through `search_tools`. In a component of its own (`/mcp/core/video/fl_dynamic`), the flag applies to the whole selection.
+`core` is listed as usual; the `video` tools that are not already in `core` are reached through `search-tools`. In a component of its own (`/mcp/core/video/fl_dynamic`), the flag applies to the whole selection.
 
 The `default` preset is built this way: it is `/mcp/core/all,fl_dynamic`. For the same tools with nothing dynamic, use `/mcp/core`.
 
 ### Inline schemas
 
-With `inline_schemas`, the best results of a search that has terms include their input schema, which often saves the `describe_tool` call. A value sets how many:
+With `inline_schemas`, the best results of a search that has terms include their input schema, which often saves the `describe-tool` call. A value sets how many:
 
 | Flag | Results with a schema |
 |---|---|
@@ -275,7 +275,7 @@ The rest of a description can hold warnings, required steps and syntax, for exam
 
 The names follow [`q_auto` for images](https://cloudinary.com/documentation/image_optimization#automatic_quality_selection_q_auto), but here `q_` shortens tool definitions only; it does not change any image or video. `q_max` exists only here.
 
-`q_auto` never changes what a tool can do. Calls are checked against the complete definition, so a parameter the model was not shown still works. The model reads the rest with [`describe_tool`](#how-a-model-uses-it), which is listed whenever a listed tool is shortened. A shortened tool refuses a parameter it does not have and answers with the valid names. A client that sends only the parameters it was shown needs `q_auto` or a higher level for listed tools.
+`q_auto` never changes what a tool can do. Calls are checked against the complete definition, so a parameter the model was not shown still works. The model reads the rest with [`describe-tool`](#how-a-model-uses-it), which is listed whenever a listed tool is shortened. A shortened tool refuses a parameter it does not have and answers with the valid names. A client that sends only the parameters it was shown needs `q_auto` or a higher level for listed tools.
 
 ### Where it applies
 
@@ -296,7 +296,7 @@ The most specific level wins: a parameter, then `op_<tool>` with its own `q_`, t
 - Otherwise the last value wins, and a header wins over the URL at the same step only: `cloudinary-quality: max` undoes `/mcp/core/q_auto:eco`, but not `/mcp/core,q_auto:eco`.
 - `op_<tool>.<parameter>` needs a `q_` and never adds a tool. It takes the parameter's name alone: `eager`, and no `:description`.
 
-For dynamic tools the level sets what `describe_tool` and [inline schemas](#inline-schemas) return; a search result without a schema is the same at every level. There, `low` is the same as `eco`.
+For dynamic tools the level sets what `describe-tool` and [inline schemas](#inline-schemas) return; a search result without a schema is the same at every level. There, `low` is the same as `eco`.
 
 [Output schemas](#output-schemas) are not shortened and cancel most of the saving.
 

@@ -374,11 +374,11 @@ const levelInput = (quality, tokensAt, label, disabled, mixed = false) =>
   `<input type="range" min="0" max="${LEVELS.length - 1}" value="${LEVELS.indexOf(baseLevel(quality))}" aria-label="${label}" aria-valuetext="${mixed ? "Mixed, up to " : ""}${levelName(quality)}, about ${fmt(Math.round(tokensAt(baseLevel(quality))))} tokens" ${disabled ? "disabled" : ""}>`;
 
 function metaTools(wantL, wantD, all = state.quality) {
-  if (wantD.size === 0) return [...wantL].some((n) => levelOf(n, all) !== "max" || state.qualities[n]?.parameters) ? ["describe_tool"] : [];
+  if (wantD.size === 0) return [...wantL].some((n) => levelOf(n, all) !== "max" || state.qualities[n]?.parameters) ? ["describe-tool"] : [];
   if (state.level === 1) return ["cloudinary"];
-  if (state.level === 3) return ["search_tools", "describe_tool", "execute"];
+  if (state.level === 3) return ["search-tools", "describe-tool", "execute"];
   const tiers = new Set([...wantD].map((n) => byName.get(n).tier));
-  return ["search_tools", "describe_tool", ...["read", "write", "destructive"].filter((t) => tiers.has(t)).map((t) => "execute_" + t)];
+  return ["search-tools", "describe-tool", ...["read", "write", "destructive"].filter((t) => tiers.has(t)).map((t) => "execute-" + t)];
 }
 
 const fmt = (n) => n.toLocaleString("en-US");
@@ -606,7 +606,7 @@ function render() {
   $("costclaude").textContent = "~" + fmt(tokens(chars / CLAUDE_CHARS_PER_TOKEN));
   $("costgpt").textContent = "~" + fmt(tokens(chars / GPT_CHARS_PER_TOKEN));
   const parts = Object.keys(manifest.modules).map((m) => [title(m), HUES[m] ?? "var(--brand)", sum(listed.filter((n) => byName.get(n).module === m), charsOf)]);
-  if (metaChars) parts.push([b.wantD.size ? "On demand tools" : "describe_tool", "var(--demand-line)", metaChars]);
+  if (metaChars) parts.push([b.wantD.size ? "On demand tools" : "describe-tool", "var(--demand-line)", metaChars]);
   if (outChars) parts.push(["Output schemas", "var(--text-3)", outChars]);
   // The list at each level; tools with their own level stay as they are.
   const partsAt = (level) => {
@@ -624,7 +624,7 @@ function render() {
     $("split").innerHTML = `<span>Descriptions</span><b>${fmt(desc)}</b><span>Input schemas</span><b>${fmt(input)}</b>
       ${state.outs ? `<span>Output schemas</span><b>${fmt(outChars)}</b>` : ""}
       <span>Names and annotations</span><b>${fmt(defChars - desc - input)}</b>
-      ${meta.length ? `<span>${b.wantD.size ? `On demand tools (${meta.length})` : "describe_tool"}</span><b>${fmt(metaChars)}</b>` : ""}
+      ${meta.length ? `<span>${b.wantD.size ? `On demand tools (${meta.length})` : "describe-tool"}</span><b>${fmt(metaChars)}</b>` : ""}
       <span>Characters in the list</span><b>${fmt(chars)}</b>`;
     $("costnote").textContent = `Sizes are from ${state.origin}. Tokens are characters divided by ${CLAUDE_CHARS_PER_TOKEN} for Claude and ${GPT_CHARS_PER_TOKEN} for ChatGPT. Listing all ${tools.length} tools takes ${both(total)}. For one tool's estimate, click its name in the list.`
       + (state.outs ? ` Output schemas are ${both(outChars)} of this. Some clients do not pass them to the model.` : "");

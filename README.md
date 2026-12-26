@@ -478,7 +478,7 @@ Listed in `all`, found through search in `default` and `claude`; not in `core` o
 
 ## Shorter Tool Definitions
 
-Add `q_auto` to a [selection](#tool-selection) to spend fewer tokens on tool definitions: `/mcp/core/q_auto`, or `/mcp/core/q_auto:eco` for the shortest list a model can still call from. `describe_tool` gives the model more, up to the full text, when it needs it. It shortens tool definitions only and does not change images.
+Add `q_auto` to a [selection](#tool-selection) to spend fewer tokens on tool definitions: `/mcp/core/q_auto`, or `/mcp/core/q_auto:eco` for the shortest list a model can still call from. `describe-tool` gives the model more, up to the full text, when it needs it. It shortens tool definitions only and does not change images.
 
 See the [Tool Selection Guide](TOOL_SELECTION.md#definition-quality).
 
@@ -492,8 +492,8 @@ Turn it on with the `fl_dynamic` flag of a [selection](#tool-selection). An opti
 | URL | Tools listed |
 |-----|--------------|
 | `/mcp/all/fl_dynamic:1` | `cloudinary` (one tool with a `search`, `describe` or `execute` action) |
-| `/mcp/all/fl_dynamic` | `search_tools`, `describe_tool`, `execute_read`, `execute_write`, `execute_destructive` |
-| `/mcp/all/fl_dynamic:3` | `search_tools`, `describe_tool`, `execute` |
+| `/mcp/all/fl_dynamic` | `search-tools`, `describe-tool`, `execute-read`, `execute-write`, `execute-destructive` |
+| `/mcp/all/fl_dynamic:3` | `search-tools`, `describe-tool`, `execute` |
 
 Inside a component the flag applies to that component only: `/mcp/core/video,fl_dynamic` lists the `core` tools directly and serves the `video` tools through the dynamic tools. The default, `/mcp`, does the same with every tool outside `core`.
 

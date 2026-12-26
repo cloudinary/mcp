@@ -26,12 +26,12 @@ describe("executors declare the router app", () => {
   test("level 2: one router per tier executor that runs a tool with an app", () => {
     const { routing, apps } = serve("/mcp/all,fl_dynamic");
     expect(apps).toEqual({
-      execute_read: routerUri("execute_read"),
-      execute_destructive: routerUri("execute_destructive"),
+      "execute-read": routerUri("execute-read"),
+      "execute-destructive": routerUri("execute-destructive"),
     });
-    expect(Object.keys(routing!.routers["execute_read"]!).sort()).toEqual(READ_APPS);
-    expect(routing!.routers["execute_destructive"]).toEqual({ "upload-asset": "asset-upload" });
-    expect(routing!.routers["execute_write"]).toBeUndefined();
+    expect(Object.keys(routing!.routers["execute-read"]!).sort()).toEqual(READ_APPS);
+    expect(routing!.routers["execute-destructive"]).toEqual({ "upload-asset": "asset-upload" });
+    expect(routing!.routers["execute-write"]).toBeUndefined();
   });
 
   test("level 3: the one executor", () => {
@@ -49,16 +49,16 @@ describe("executors declare the router app", () => {
   test("mixed: listed tools keep their own app, the router covers the tools on demand", () => {
     const { routing, apps } = serve("/mcp");
     expect(apps["list-images"]).toBe("ui://cloudinary/asset-gallery/list-images.html");
-    expect(apps["execute_read"]).toBe(routerUri("execute_read"));
-    expect(apps["execute_destructive"]).toBeUndefined();
-    expect(routing!.routers).toEqual({ execute_read: { "configure-mcp": "mcp-config" } });
+    expect(apps["execute-read"]).toBe(routerUri("execute-read"));
+    expect(apps["execute-destructive"]).toBeUndefined();
+    expect(routing!.routers).toEqual({ "execute-read": { "configure-mcp": "mcp-config" } });
     expect(routing!.calls["list-images"]).toEqual({});
-    expect(routing!.calls["configure-mcp"]).toEqual({ via: "execute_read" });
+    expect(routing!.calls["configure-mcp"]).toEqual({ via: "execute-read" });
   });
 
   test("readonly: no router for an executor that is not there, and removed tools are not callable", () => {
     const { routing, apps } = serve("/mcp/all,fl_dynamic/readonly");
-    expect(apps).toEqual({ execute_read: routerUri("execute_read") });
+    expect(apps).toEqual({ "execute-read": routerUri("execute-read") });
     expect(routing!.calls["upload-asset"]).toBeUndefined();
   });
 
@@ -68,8 +68,8 @@ describe("executors declare the router app", () => {
 
   test("one app on: the router covers only its tools", () => {
     const { routing, apps } = serve("/mcp/all,fl_dynamic", ["asset-upload"]);
-    expect(apps).toEqual({ execute_destructive: routerUri("execute_destructive") });
-    expect(routing!.routers).toEqual({ execute_destructive: { "upload-asset": "asset-upload" } });
+    expect(apps).toEqual({ "execute-destructive": routerUri("execute-destructive") });
+    expect(routing!.routers).toEqual({ "execute-destructive": { "upload-asset": "asset-upload" } });
   });
 
   test("no dynamic tools: no routing", () => {
@@ -88,10 +88,27 @@ describe("pages", () => {
     expect(html.match(/<\/script>/g)).toHaveLength(1);
   });
 
+  test("the router opens the app for a tool name in any style", () => {
+    const html = getRouterHtml({ "list-images": "asset-gallery" }, () => "<html><head></head></html>");
+    const script = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
+    const opened = (name: string) => {
+      const window: Record<string, unknown> = {};
+      let receive = (_: unknown) => {};
+      window["parent"] = { postMessage() {} };
+      window["addEventListener"] = (_: string, listener: typeof receive) => { receive = listener; };
+      const page = { open() {}, write() {}, close() {} };
+      new Function("window", "document", script)(window, page);
+      receive({ data: { jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { name } } } });
+      return window["__MCP_TOOL_NAME__"];
+    };
+    for (const name of ["list-images", "list_images", "ListImages", "mcp__cld__list_images"]) expect(opened(name)).toBe("list-images");
+    expect(opened("list-videos")).toBeUndefined();
+  });
+
   test("an app page gets the call map only on a connection with dynamic tools", () => {
     const page = "<html><head></head><body></body></html>";
     expect(injectAppCalls(page, undefined)).toBe(page);
-    expect(injectAppCalls(page, { calls: { a: { via: "execute_read" } }, routers: {} }))
-      .toContain('window.__MCP_CALLS__={"a":{"via":"execute_read"}};');
+    expect(injectAppCalls(page, { calls: { a: { via: "execute-read" } }, routers: {} }))
+      .toContain('window.__MCP_CALLS__={"a":{"via":"execute-read"}};');
   });
 });
