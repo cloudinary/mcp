@@ -1,9 +1,9 @@
-speakeasyVersion: 1.814.6
+speakeasyVersion: 1.814.8
 sources:
     Cloudinary-MCP-OAS:
         sourceNamespace: cloudinary-mcp-oas
-        sourceRevisionDigest: sha256:141ce6a9820b9413385593e6114e6925dd5175cb7b5d7f5b688f2c8ba6d3c7ce
-        sourceBlobDigest: sha256:a8159ea86b82c11ff581bd220a6a29d78750a3dbed2033d27366ff913e0e39bd
+        sourceRevisionDigest: sha256:35e0c194683f22c9934aa28a132d2d87978b0d59ec0870b6e498f574400ae0bf
+        sourceBlobDigest: sha256:eac9355e13abc802b66a61282d1686a5ad6bc15199078bb726c2f2ee8113846b
         tags:
             - latest
             - 0.7.15
@@ -11,8 +11,8 @@ targets:
     cloudinary-mcp:
         source: Cloudinary-MCP-OAS
         sourceNamespace: cloudinary-mcp-oas
-        sourceRevisionDigest: sha256:141ce6a9820b9413385593e6114e6925dd5175cb7b5d7f5b688f2c8ba6d3c7ce
-        sourceBlobDigest: sha256:a8159ea86b82c11ff581bd220a6a29d78750a3dbed2033d27366ff913e0e39bd
+        sourceRevisionDigest: sha256:35e0c194683f22c9934aa28a132d2d87978b0d59ec0870b6e498f574400ae0bf
+        sourceBlobDigest: sha256:eac9355e13abc802b66a61282d1686a5ad6bc15199078bb726c2f2ee8113846b
 workflow:
     workflowVersion: 1.0.0
     speakeasyVersion: latest
