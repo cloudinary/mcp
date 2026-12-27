@@ -87,7 +87,7 @@ describe("buildPath", () => {
   });
 
   test("the number of inline schemas survives a pasted path", () => {
-    for (const [given, written] of [["", ""], [":5", ""], [":3", ":3"], [":all", ":all"]]) {
+    for (const [given, written] of [["", ""], [":5", ":5"], [":3", ":3"], [":all", ":all"]]) {
       const state = stateOf(manifest, `/mcp/all/fl_dynamic/fl_inline_schemas${given}`);
       const { path } = buildPath(manifest, state);
       expect(path).toEndWith(`inline_schemas${written}`);

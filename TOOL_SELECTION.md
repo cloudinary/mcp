@@ -234,9 +234,11 @@ With `inline_schemas`, the best results of a search that has terms include their
 
 | Flag | Results with a schema |
 |---|---|
-| `fl_inline_schemas` | The first 5 |
+| `fl_inline_schemas` | The first 5, unless the operator sets another number |
 | `fl_inline_schemas:3` | The first 3; any whole number from 1 to 9999 |
 | `fl_inline_schemas:all` | Every result |
+
+When the operator sets a number with [`--features`](#operator-controls), `fl_inline_schemas` without a value uses that number. A number or `all` in the request still wins.
 
 The schemas follow the tool's [quality](#definition-quality). Use `all` with specific search terms or with `q_auto:eco`: a vague search over every tool can return about 100,000 tokens of full schemas. If the flag is given more than once, the last one wins.
 
@@ -421,7 +423,7 @@ These are set by whoever starts the server and apply to every connection. A requ
 | Flag | Environment variable | Effect |
 |---|---|---|
 | `--limit <selection>` | `CLOUDINARY_MCP_LIMIT` | Tools and flags any request may select, in the selection syntax |
-| `--features <list>` | `CLOUDINARY_MCP_FEATURES` | Feature flags turned on for every request (`inline_schemas`, `output_schemas`) |
+| `--features <list>` | `CLOUDINARY_MCP_FEATURES` | Feature flags turned on for every request (`inline_schemas`, `output_schemas`). `inline_schemas:<n>` also sets the number for requests that give none |
 | `--tool <name>` | | Serve only the named tools (repeatable) |
 | `--scope <scope>` | | Serve only tools whose scopes are all allowed |
 | `--tool-annotations <hints>` | | Serve only tools whose annotations match |

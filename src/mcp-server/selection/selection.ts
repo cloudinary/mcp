@@ -138,6 +138,8 @@ export type ResolvedSelection = {
   features: string[];
   // Set when the inline schemas flag is on.
   inlineSchemas?: InlineSchemas;
+  // True when the request gives no number of inline schemas.
+  bareInlineSchemas?: boolean;
   // The served tools whose definition is not shown in full.
   quality?: Record<string, ToolQuality>;
 };
@@ -285,6 +287,7 @@ export class Selection {
       format: this.settings.formats.at(-1) ?? DEFAULT_FORMAT,
       features: FEATURE_FLAGS.filter((flag) => flags.has(flag)),
       ...inlineSchemasOf(this.settings),
+      bareInlineSchemas: this.settings.inlineSchemas.at(-1) === undefined,
       ...this.toolQualities(catalog, tools),
     };
   }

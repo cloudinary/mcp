@@ -226,9 +226,18 @@ describe("forced settings", () => {
     const features = ["inline_schemas:3"];
     expect(serve("/mcp", { features }).inlineSchemas).toBe(3);
     expect(serve("/mcp/fl_inline_schemas:all", { features }).inlineSchemas).toBe("all");
+    expect(serve("/mcp/fl_inline_schemas:5", { features }).inlineSchemas).toBe(5);
     expect(serve("/mcp/fl_inline_schemas:all", { features, limit: "fl_dynamic" }).inlineSchemas).toBe(3);
     expect(serve("/mcp/fl_inline_schemas:all", { limit: "fl_dynamic" }).inlineSchemas).toBeUndefined();
     expect(serve("/mcp/fl_inline_schemas:all", { limit: "fl_dynamic.inline_schemas" }).inlineSchemas).toBe("all");
+  });
+
+  test("a request without a number of inline schemas gets the forced one", () => {
+    const features = ["inline_schemas:3"];
+    expect(serve("/mcp/fl_inline_schemas", { features }).inlineSchemas).toBe(3);
+    expect(serve("/mcp/fl_inline_schemas:1/fl_inline_schemas", { features }).inlineSchemas).toBe(3);
+    expect(serve("/mcp/fl_inline_schemas", { features: ["inline_schemas"] }).inlineSchemas).toBe(5);
+    expect(serve("/mcp/fl_inline_schemas").inlineSchemas).toBe(5);
   });
 
   test("a limit cannot set the number of inline schemas", () => {

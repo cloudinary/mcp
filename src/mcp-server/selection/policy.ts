@@ -131,6 +131,10 @@ export class Policy {
       : requested.mode === "dynamic" && dynamic.length === 0
       ? "named"
       : requested.mode;
+    // A number in the request wins over the operator's, which wins over the default.
+    const asked = this.allows(INLINE_SCHEMAS_FLAG) ? requested.inlineSchemas : undefined;
+    const forced = inlineSchemasOf(this.features).inlineSchemas;
+    const inlineSchemas = requested.bareInlineSchemas ? forced ?? asked : asked ?? forced;
 
     return {
       mode,
@@ -141,11 +145,7 @@ export class Policy {
       public: requested.public && this.allows(PUBLIC_FLAG),
       format: requested.format,
       features: [...new Set([...features, ...this.features.flags])],
-      // The request's value wins over the operator's.
-      ...inlineSchemasOf(this.features),
-      ...(requested.inlineSchemas !== undefined && this.allows(INLINE_SCHEMAS_FLAG)
-        ? { inlineSchemas: requested.inlineSchemas }
-        : {}),
+      ...(inlineSchemas !== undefined ? { inlineSchemas } : {}),
       ...(requested.quality ? { quality: requested.quality } : {}),
     };
   }

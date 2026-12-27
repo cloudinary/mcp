@@ -5,7 +5,6 @@
 import { parse, resolve, type SelectionManifest } from "./browser.js";
 import { nameKey } from "./names.js";
 import {
-  DEFAULT_INLINE_SCHEMAS,
   type DynamicLevel,
   type Format,
   type InlineSchemas,
@@ -160,7 +159,7 @@ function settingsOf(state: BuilderState): Part[] {
   // The flags of the whole selection share one component.
   const flags: [string, string][] = [];
   if (state.inline) {
-    const count = state.inline === true || state.inline === DEFAULT_INLINE_SCHEMAS ? "" : `:${state.inline}`;
+    const count = state.inline === true ? "" : `:${state.inline}`;
     flags.push([`inline_schemas${count}`, `Search results carry the input schema of ${state.inline === "all" ? "every match" : "the best matches"}`]);
   }
   if (state.outs) flags.push(["output_schemas", "Listed tools declare an output schema"]);
@@ -528,7 +527,7 @@ export function stateOf(manifest: SelectionManifest, path: string): BuilderState
     noDestructive: noDestructive && !readonly,
     level: r.level,
     format: r.format,
-    inline: r.inlineSchemas === DEFAULT_INLINE_SCHEMAS || (r.inlineSchemas ?? false),
+    inline: r.inlineSchemas !== undefined && (r.bareInlineSchemas || r.inlineSchemas),
     outs: r.features.includes("output_schemas"),
     ...(r.public ? { public: true } : {}),
     ...levels,
