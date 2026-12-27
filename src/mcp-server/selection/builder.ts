@@ -2,17 +2,17 @@
  * Writes the shortest selection path for a builder state, and reads a path back into a state.
  */
 
-import { resolve, type SelectionManifest } from "./browser.js";
+import { parse, resolve, type SelectionManifest } from "./browser.js";
 import { nameKey } from "./names.js";
 import {
   DEFAULT_INLINE_SCHEMAS,
   type DynamicLevel,
   type Format,
-  hasDescription,
   type InlineSchemas,
-  type Level,
-  levelOf,
+  mostCommon,
   type Quality,
+  qualityFor,
+  qualityText,
   qualityValue,
   readToken,
   type ResolvedSelection,
@@ -66,6 +66,26 @@ export type BuiltPath = {
   isDefault?: boolean;
 };
 
+// A component before it is written.
+type Part = {
+  kind: ComponentKind;
+  // What it names; a setting names no tools, and a cut removes them.
+  unit: "preset" | "module" | "subModule" | "tool" | "cut" | "setting";
+  // The item as written, such as "m_video", or the text of a setting.
+  item: string;
+  // Items it leaves out.
+  excludes?: string[];
+  // Served through the dynamic tools.
+  dynamic?: boolean;
+  level?: Quality;
+  tools?: string[];
+  // What it does, without the last period.
+  say: string;
+};
+
+// A module, a sub-module or a tool that stands for some tools.
+type Unit = { unit: "module" | "subModule" | "tool"; item: string; name: string; tools: string[] };
+
 type PresetSet = { named: Set<string>; dynamic: Set<string> };
 
 type Context = {
@@ -106,12 +126,12 @@ function contextOf(manifest: SelectionManifest): Context {
   return context;
 }
 
-// Resolves a path, once while it is remembered; throws on an invalid path.
-function read(manifest: SelectionManifest, path: string): ResolvedSelection {
+// Resolves a path, once while it is remembered; undefined when it is invalid.
+function read(manifest: SelectionManifest, path: string): ResolvedSelection | undefined {
   const { seen } = contextOf(manifest);
   let result = seen.get(path);
   if (!result) {
-    result = resolve(manifest, path);
+    try { result = resolve(manifest, path); } catch { return undefined; }
     if (seen.size >= 500) seen.clear();
     seen.set(path, result);
   }
@@ -130,287 +150,342 @@ export function isBlocked(manifest: SelectionManifest, state: BuilderState, name
   return (state.readonly && tier !== "read") || (state.noDestructive && tier === "destructive");
 }
 
-const LEVEL_TEXT: Record<Level, string> = {
-  max: "complete",
-  best: "every parameter, with the first sentence of its text",
-  good: "every parameter, with a sentence only where the model writes free text",
-  eco: "mandatory and common parameters",
-  low: "name and summary",
-};
-const qualityText = (q: Quality): string =>
-  !hasDescription(q) ? LEVEL_TEXT[levelOf(q)]
-    : levelOf(q) === "low" ? "name and complete description"
-    : `complete description, and ${LEVEL_TEXT[levelOf(q)]}`;
-
-// Trailing components that apply to the whole selection.
-function globals(state: BuilderState): Component[] {
-  const g: Component[] = [];
-  if (state.readonly) g.push({ text: "readonly", kind: "filter", say: "Removes every tool that changes data." });
-  if (state.noDestructive && !state.readonly) g.push({ text: "-destructive", kind: "filter", say: "Removes tools that delete or overwrite, including upload, rename and update." });
+// The components that apply to the whole selection; they come last.
+function settingsOf(state: BuilderState): Part[] {
+  const settings: Part[] = [];
+  const add = (item: string, say: string, kind: ComponentKind = "option") => settings.push({ unit: "setting", kind, item, say });
+  if (state.readonly) add("readonly", "Removes every tool that changes data", "filter");
+  if (state.noDestructive && !state.readonly) add("-destructive", "Removes tools that delete or overwrite, including upload, rename and update", "filter");
   // The flags of the whole selection share one component.
-  const flags = [
-    state.inline ? [`inline_schemas${state.inline === true || state.inline === DEFAULT_INLINE_SCHEMAS ? "" : ":" + state.inline}`, `Search results carry the input schema of ${state.inline === "all" ? "every match" : "the best matches"}.`] : null,
-    state.outs ? ["output_schemas", "Listed tools declare an output schema."] : null,
-    state.public ? ["public", "The tool list is served without sign-in; calling a tool still needs it."] : null,
-  ].filter((f): f is string[] => f !== null);
-  if (flags.length > 0) g.push({ text: "fl_" + flags.map((f) => f[0]).join("."), kind: "option", say: flags.map((f) => f[1]).join(" ") });
-  if (state.format !== "json") g.push({ text: "f_" + state.format, kind: "option", say: state.format === "csv" ? "List results are returned as CSV." : "List results are returned as CSV when that is smaller." });
-  if (state.quality && state.quality !== "max") g.push({ text: "q_" + qualityValue(state.quality), kind: "option", say: `Tool definitions: ${qualityText(state.quality)}.` });
-  return g;
+  const flags: [string, string][] = [];
+  if (state.inline) {
+    const count = state.inline === true || state.inline === DEFAULT_INLINE_SCHEMAS ? "" : `:${state.inline}`;
+    flags.push([`inline_schemas${count}`, `Search results carry the input schema of ${state.inline === "all" ? "every match" : "the best matches"}`]);
+  }
+  if (state.outs) flags.push(["output_schemas", "Listed tools declare an output schema"]);
+  if (state.public) flags.push(["public", "The tool list is served without sign-in; calling a tool still needs it"]);
+  if (flags.length > 0) add("fl_" + flags.map(([flag]) => flag).join("."), flags.map(([, say]) => say).join(". "));
+  if (state.format !== "json") add("f_" + state.format, state.format === "csv" ? "List results are returned as CSV" : "List results are returned as CSV when that is smaller");
+  if (state.quality !== "max") add("q_" + qualityValue(state.quality), `Tool definitions: ${qualityText(state.quality)}`);
+  return settings;
 }
 
-// Covers a set of tools with modules, sub-modules and single tools.
-// have: tools that may be named again without changing the result.
-function cover(cx: Context, want: Set<string>, have: Set<string>, suffix: string, kind: ComponentKind, how: string): Component[] {
-  const out: Component[] = [];
-  const left = new Set(want);
-  const moduleWord = (m: string) => cx.presetNames.includes(m) ? "m_" + m : m;
-  for (const [m, subs] of Object.entries(cx.manifest.modules)) {
-    const all = Object.values(subs).flat();
-    const mine = all.filter((n) => left.has(n));
-    if (mine.length === 0) continue;
-    const missing = all.filter((n) => !have.has(n));
-    // Sub-modules and single tools that hold the same tools.
-    const parts = Object.values(subs).map((names) => {
-      const count = names.filter((n) => left.has(n)).length;
-      return count > 1 && names.every((n) => have.has(n)) ? 1 : count;
-    }).reduce((a, b) => a + b, 0);
-    if (missing.length === 0) {
-      out.push({ text: moduleWord(m) + suffix, kind, tools: mine, say: `The ${m} module, ${how}.` });
-    } else if (missing.length <= 2 && mine.length > missing.length + 2 && parts > missing.length) {
-      out.push({ text: moduleWord(m) + missing.map((n) => ",-op_" + n).join("") + suffix, kind, tools: mine, say: `The ${m} module without ${missing.join(" and ")}, ${how}.` });
-    } else {
-      for (const [s, names] of Object.entries(subs)) {
-        const smine = names.filter((n) => left.has(n));
-        if (smine.length === 0) continue;
-        if (names.every((n) => have.has(n)) && names.length > 1) {
-          out.push({ text: `${m}:${s}` + suffix, kind, tools: smine, say: `${m}: ${s}, ${how}.` });
-        } else {
-          for (const n of smine) out.push({ text: "op_" + n + suffix, kind, tools: [n], say: `The tool ${n}, ${how}.` });
+// A parameter in full is no setting on a tool in full, as in the parser.
+function wantedQuality(state: BuilderState, name: string): ToolQuality {
+  const { level, parameters = {} } = state.qualities[name] ?? { level: state.quality };
+  const own = Object.entries(parameters).filter(([, q]) => q !== "max" || level !== "max");
+  return { level, ...(own.length > 0 ? { parameters: Object.fromEntries(own) } : {}) };
+}
+
+function sameQuality(a: ToolQuality, b: ToolQuality): boolean {
+  const text = ({ parameters = {} }: ToolQuality) => JSON.stringify(Object.entries(parameters).sort());
+  return a.level === b.level && text(a) === text(b);
+}
+
+// Finds the shortest path for one state.
+class PathBuilder {
+  private readonly cx: Context;
+  // The wanted tools, after the filters.
+  private readonly listed: Set<string>;
+  private readonly demand: Set<string>;
+  // Tools a filter removes; they may be named or left out, so the path depends only on what is served.
+  private readonly free: Set<string>;
+  private readonly settings: Part[];
+  // The level and parameters of each wanted tool.
+  private readonly qualities: Map<string, ToolQuality>;
+  // Some tool differs from the level of the whole selection.
+  private readonly hasLevels: boolean;
+
+  constructor(private readonly manifest: SelectionManifest, private readonly state: BuilderState) {
+    this.cx = contextOf(manifest);
+    const names = this.cx.allNames;
+    this.free = new Set(names.filter((n) => isBlocked(manifest, state, n)));
+    this.listed = new Set(names.filter((n) => state.listed.has(n) && !this.free.has(n)));
+    this.demand = new Set(names.filter((n) => state.demand.has(n) && !state.listed.has(n) && !this.free.has(n)));
+    this.settings = settingsOf(state);
+    this.qualities = new Map([...this.listed, ...this.demand].map((n) => [n, wantedQuality(state, n)]));
+    this.hasLevels = [...this.qualities.values()].some((q) => q.level !== state.quality || q.parameters);
+  }
+
+  build(): BuiltPath {
+    if (this.listed.size + this.demand.size === 0) return { path: pathOf([]), comps: [], wantL: this.listed, wantD: this.demand, verified: false, empty: true };
+    const leveled: Part[][] = [];
+    for (const preset of this.exactPresets()) {
+      const parts = this.withLevels(preset);
+      if (!this.serves(parts)) continue;
+      // With modules or tools at levels of their own, another selection may be shorter.
+      if (parts.every((p) => p.unit === "preset" || p.unit === "setting")) return this.done(parts, true);
+      leveled.push(parts, this.withLevels(preset, false));
+    }
+    // Placing levels is slow, so only the shortest selections get them.
+    const selections = this.starts().map((start) => this.complete(start))
+      .filter((parts) => parts !== undefined && this.servesTools(parts)) as Part[][];
+    for (const parts of this.ranked(selections).slice(0, 4)) {
+      leveled.push(this.withLevels(parts));
+      if (this.hasLevels) leveled.push(this.withLevels(parts, false));
+    }
+    const best = this.ranked(leveled.filter((parts) => this.serves(parts))).slice(0, 3).map((parts) => this.prune(parts));
+    const [found] = this.ranked(best);
+    if (found) return this.done(found, true);
+
+    // Tool by tool: always exact.
+    const parts = this.withLevels([
+      ...[...this.listed].map((n): Part => ({ unit: "tool", kind: "listed", item: "op_" + n, tools: [n], say: `The tool ${n}, listed` })),
+      ...[...this.demand].map((n): Part => ({ unit: "tool", kind: "demand", item: "op_" + n, dynamic: true, tools: [n], say: `The tool ${n}, on demand` })),
+    ]);
+    return this.done(parts, this.serves(parts));
+  }
+
+  // Writes parts as components.
+  private write(parts: Part[]): Component[] {
+    const dynamic = "fl_dynamic" + (this.state.level === 2 ? "" : ":" + this.state.level);
+    return [...parts, ...this.settings].map((p) => ({
+      text: [
+        (p.unit === "cut" ? "-" : "") + p.item,
+        ...(p.excludes ?? []).map((item) => "-" + item),
+        ...(p.dynamic ? [dynamic] : []),
+        ...(p.level ? ["q_" + qualityValue(p.level)] : []),
+      ].join(","),
+      kind: p.kind,
+      ...(p.tools ? { tools: p.tools } : {}),
+      say: p.say + ".",
+    }));
+  }
+
+  private done(parts: Part[], verified: boolean): BuiltPath {
+    const comps = this.write(parts);
+    return {
+      path: pathOf(comps), comps, wantL: this.listed, wantD: this.demand, verified,
+      ...(comps.length === 0 ? { isDefault: true } : {}),
+    };
+  }
+
+  private read(parts: Part[]): ResolvedSelection | undefined {
+    return read(this.manifest, pathOf(this.write(parts)));
+  }
+
+  // True when the parts serve exactly the wanted tools.
+  private servesTools(parts: Part[]): boolean {
+    const r = this.read(parts);
+    return r !== undefined && sameSet(new Set(r.named), this.listed) && sameSet(new Set(r.dynamic), this.demand);
+  }
+
+  // True when the parts serve exactly the wanted tools, level, format and definitions.
+  private serves(parts: Part[]): boolean {
+    const r = this.read(parts);
+    return r !== undefined && this.servesTools(parts)
+      && (this.demand.size === 0 || r.level === this.state.level) && r.format === this.state.format
+      && r.tools.every((n) => sameQuality(qualityFor(r.quality, n), this.qualities.get(n)!));
+  }
+
+  // The default and the presets that serve the wanted tools; the preset of the state comes first.
+  private exactPresets(): Part[][] {
+    const { presetNames, presetSets } = this.cx;
+    const own = presetNames.filter((p) => p === this.state.preset);
+    return [[], ...[...own, ...presetNames].map((p) => {
+      const { named, dynamic } = presetSets[p]!;
+      return [{ ...this.preset(p), tools: [...named, ...dynamic] }];
+    })].filter((parts) => this.servesTools(parts));
+  }
+
+  private preset(name: string, dynamic = false): Part {
+    const demand = dynamic || this.cx.presetSets[name]!.dynamic.size > 0;
+    return {
+      unit: "preset", kind: demand ? "demand" : "listed", item: name,
+      ...(dynamic ? { dynamic } : {}),
+      say: `The ${name} preset${dynamic ? ", on demand" : ""}`,
+    };
+  }
+
+  // What a selection may start from: nothing, a preset, core or all on demand, or a listed preset with all on demand.
+  private starts(): Part[][] {
+    const { presetNames, presetSets } = this.cx;
+    const listed = presetNames.filter((p) => presetSets[p]!.dynamic.size === 0);
+    return [
+      [],
+      ...presetNames.map((p) => [this.preset(p)]),
+      ...listed.filter((p) => p === "core" || p === "all").map((p) => [this.preset(p, true)]),
+      ...listed.filter((p) => p !== "all").map((p) => [this.preset(p), this.preset("all", true)]),
+    ];
+  }
+
+  // Cuts what a start has too much and adds what is missing; undefined when that gives no path.
+  private complete(start: Part[]): Part[] | undefined {
+    let parts = start;
+    let served = this.servedBy(parts);
+    if (!served) return undefined;
+    // Cut inside the start what it lists but should not.
+    const unwanted = new Set([...served.named].filter((n) => !this.listed.has(n) && !this.free.has(n)));
+    const [first, ...others] = parts;
+    if (unwanted.size > 0 && first) {
+      const cuts = this.units(unwanted, (n) => !this.listed.has(n));
+      parts = [{ ...first, excludes: cuts.map((c) => c.item), say: `${first.say} without ${cuts.map((c) => c.name).join(", ")}` }, ...others];
+      served = this.servedBy(parts);
+      if (!served) return undefined;
+    }
+    // Add what is missing: listed first, then on demand.
+    const { named, dynamic } = served;
+    parts = [
+      ...parts,
+      ...this.cover([...this.listed].filter((n) => !named.has(n)), (n) => this.listed.has(n) || this.free.has(n), false),
+      ...this.cover([...this.demand].filter((n) => !dynamic.has(n)), (n) => this.qualities.has(n) || this.free.has(n), true),
+    ];
+    served = this.servedBy(parts);
+    if (!served) return undefined;
+    // Cut what is served but should be off.
+    const off = (n: string) => !this.qualities.has(n);
+    const extra = new Set([...served.named, ...served.dynamic].filter((n) => off(n) && !this.free.has(n)));
+    return [...parts, ...this.units(extra, off).map((c): Part => ({ unit: "cut", kind: "filter", item: c.item, say: `Removes ${c.name}` }))];
+  }
+
+  // The tools parts serve without the settings; none for no parts.
+  private servedBy(parts: Part[]): PresetSet | undefined {
+    if (parts.length === 0) return { named: new Set(), dynamic: new Set() };
+    const r = read(this.manifest, pathOf(this.write(parts).slice(0, parts.length)));
+    return r && { named: new Set(r.named), dynamic: new Set(r.dynamic) };
+  }
+
+  // A module as written; "m_" tells it from a preset with the same name.
+  private moduleUnit(module: string): Unit {
+    const tools = Object.values(this.manifest.modules[module]!).flat();
+    return { unit: "module", item: this.cx.presetNames.includes(module) ? "m_" + module : module, name: `the ${module} module`, tools };
+  }
+
+  private subModuleUnits(module: string): Unit[] {
+    return Object.entries(this.manifest.modules[module]!)
+      .map(([sub, tools]) => ({ unit: "subModule", item: `${module}:${sub}`, name: `${module}: ${sub}`, tools }));
+  }
+
+  // The fewest units of one module that hold the given tools and nothing that is not allowed.
+  private unitsOf(module: string, tools: Set<string>, allowed: (name: string) => boolean): Unit[] {
+    const whole = this.moduleUnit(module);
+    if (!whole.tools.some((n) => tools.has(n))) return [];
+    if (whole.tools.every(allowed)) return [whole];
+    return this.subModuleUnits(module).flatMap((sub) => {
+      const mine = sub.tools.filter((n) => tools.has(n));
+      return mine.length > 0 && sub.tools.length > 1 && sub.tools.every(allowed) ? [sub]
+        : mine.map((n): Unit => ({ unit: "tool", item: "op_" + n, name: n, tools: [n] }));
+    });
+  }
+
+  private units(tools: Set<string>, allowed: (name: string) => boolean): Unit[] {
+    return Object.keys(this.manifest.modules).flatMap((module) => this.unitsOf(module, tools, allowed));
+  }
+
+  // Covers tools with modules, sub-modules and single tools.
+  // allowed: tools that may be named again without changing the result.
+  private cover(names: string[], allowed: (name: string) => boolean, dynamic: boolean): Part[] {
+    const tools = new Set(names);
+    const how = dynamic ? "on demand" : "listed";
+    const part = (unit: Unit, say: string, excludes?: string[]): Part => ({
+      unit: unit.unit, kind: dynamic ? "demand" : "listed", item: unit.item,
+      ...(excludes ? { excludes } : {}),
+      ...(dynamic ? { dynamic } : {}),
+      tools: unit.tools.filter((n) => tools.has(n)), say: `${say}, ${how}`,
+    });
+    return Object.keys(this.manifest.modules).flatMap((module) => {
+      const units = this.unitsOf(module, tools, allowed);
+      const whole = this.moduleUnit(module);
+      const missing = whole.tools.filter((n) => !allowed(n));
+      const mine = whole.tools.filter((n) => tools.has(n));
+      // A module without one or two tools, when that takes no more names.
+      if (missing.length > 0 && missing.length <= 2 && mine.length > missing.length + 2 && units.length > missing.length) {
+        return [part(whole, `The ${module} module without ${missing.join(" and ")}`, missing.map((n) => "op_" + n))];
+      }
+      return units.map((u) => part(u, u.unit === "module" ? `The ${module} module` : u.unit === "tool" ? `The tool ${u.name}` : u.name));
+    });
+  }
+
+  private levelOf(name: string): Quality {
+    return this.qualities.get(name)!.level;
+  }
+
+  // The level most of the tools have, as written: none for the level of the whole selection.
+  private sharedLevel(tools: string[]): { shared: Quality; level?: Quality } {
+    const shared = mostCommon(tools.map((n) => this.levelOf(n)));
+    return { shared, ...(shared !== this.state.quality ? { level: shared } : {}) };
+  }
+
+  // Adds the levels of the state to parts that serve the wanted tools.
+  // Without shared, the given parts stay at the level of the whole selection.
+  private withLevels(parts: Part[], shared = true): Part[] {
+    if (!this.hasLevels) return parts;
+    const out = shared ? parts.map((p) => this.atSharedLevel(p)) : [...parts];
+    let served = this.read(out);
+    const differs = (name: string) => qualityFor(served?.quality, name).level !== this.levelOf(name);
+    if (!served) return parts;
+    const listable = (n: string) => this.listed.has(n) || this.free.has(n);
+    const sides = [
+      { names: this.listed, kind: "listed", dynamic: false, allowed: listable },
+      { names: this.demand, kind: "demand", dynamic: true, allowed: (n: string) => listable(n) || this.demand.has(n) },
+    ] as const;
+    // Modules, then sub-modules, named again with the level most of their tools have.
+    const modules = Object.keys(this.manifest.modules);
+    for (const units of [modules.map((m) => this.moduleUnit(m)), modules.flatMap((m) => this.subModuleUnits(m))]) {
+      for (const { names, kind, dynamic, allowed } of sides) {
+        for (const { unit, item, tools } of units) {
+          const mine = tools.filter((n) => names.has(n));
+          if (!mine.some(differs) || !tools.every(allowed)) continue;
+          const { shared: most, level } = this.sharedLevel(mine);
+          // Worth it when it takes fewer components than naming the tools.
+          if (1 + mine.filter((n) => this.levelOf(n) !== most).length >= mine.filter(differs).length) continue;
+          out.push({ unit, kind, item, dynamic, ...(level ? { level } : {}), tools: mine, say: `The definitions of ${item}: ${qualityText(most)}` });
+        }
+      }
+      served = this.read(out);
+      if (!served) return parts;
+    }
+    // Tools and parameters that differ from the component that serves them.
+    for (const { names, kind, dynamic } of sides) {
+      for (const n of names) {
+        const { shared: own, level } = this.sharedLevel([n]);
+        if (differs(n)) out.push({ unit: "tool", kind, item: "op_" + n, dynamic, ...(level ? { level } : {}), tools: [n], say: `The tool ${n}: ${qualityText(own)}` });
+        for (const [parameter, q] of Object.entries(this.qualities.get(n)!.parameters ?? {})) {
+          out.push({ unit: "setting", kind: "option", item: `op_${n}.${parameter}`, level: q, say: `The parameter ${parameter} of ${n} is shown at ${qualityValue(q)}` });
         }
       }
     }
-    mine.forEach((n) => left.delete(n));
+    return out;
   }
-  return out;
-}
 
-// The levels of some tools as text that can be compared.
-const levelsText = (tools: string[], qualityOf: (name: string) => ToolQuality | undefined) =>
-  JSON.stringify(tools.map((name) => {
-    const { level, parameters = {} } = qualityOf(name) ?? { level: "max" };
-    return [level, Object.entries(parameters).sort()];
-  }));
+  // Gives a part the level most of its tools have.
+  private atSharedLevel(part: Part): Part {
+    const served = part.unit === "cut" ? undefined : this.servedBy([part]);
+    if (!served) return part;
+    const mine = [...[...served.named].filter((n) => this.listed.has(n)), ...[...served.dynamic].filter((n) => this.demand.has(n))];
+    const { level } = this.sharedLevel(mine);
+    return mine.length === 0 || !level ? part : { ...part, level, say: `${part.say}. Definitions: ${qualityText(level)}` };
+  }
 
-// A parameter in full is no setting on a tool in full, as in the parser.
-const wantedQuality = (state: BuilderState, name: string): ToolQuality => {
-  const { level, parameters = {} } = state.qualities?.[name] ?? { level: state.quality ?? "max" };
-  const own = Object.entries(parameters).filter(([, q]) => q !== "max" || level !== "max");
-  return { level, ...(own.length > 0 ? { parameters: Object.fromEntries(own) } : {}) };
-};
-
-// Adds the levels of the state to components that serve the wanted tools.
-// Without shared, the given components stay at the level of the whole selection.
-function withLevels(manifest: SelectionManifest, comps: Component[], globalCount: number, wantL: Set<string>, wantD: Set<string>, state: BuilderState, dyn: string, shared: boolean): Component[] {
-  if (!state.qualities) return comps;
-  const wanted = (name: string) => wantedQuality(state, name).level;
-  const whole = state.quality ?? "max";
-  const out = comps.slice(0, comps.length - globalCount).map((c) => {
-    if (c.kind === "filter" || !shared) return c;
-    const r = read(manifest, "/mcp/" + c.text);
-    const mine = [...r.named.filter((n) => wantL.has(n)), ...r.dynamic.filter((n) => wantD.has(n))];
-    const level = sharedQuality(mine, Object.fromEntries(mine.map((n) => [n, { level: wanted(n) }]))).quality ?? "max";
-    return mine.length === 0 || level === whole ? c
-      : { ...c, text: `${c.text},q_${qualityValue(level)}`, say: `${c.say} Definitions: ${qualityText(level)}.` };
-  });
-  const rest = comps.slice(comps.length - globalCount);
-  let served: Record<string, ToolQuality> | undefined;
-  const refresh = () => {
-    try { served = read(manifest, pathOf([...out, ...rest])).quality; return true; } catch { return false; }
-  };
-  const differs = (name: string) => (served?.[name]?.level ?? "max") !== wanted(name);
-  if (!refresh()) return comps;
-  // Modules, then sub-modules, named again with the level most of their tools have.
-  const listable = (n: string) => wantL.has(n) || isBlocked(manifest, state, n);
-  const { presetNames } = contextOf(manifest);
-  const modules = Object.entries(manifest.modules);
-  const units = [
-    modules.map(([m, subs]) => ({ text: presetNames.includes(m) ? "m_" + m : m, tools: Object.values(subs).flat() })),
-    modules.flatMap(([m, subs]) => Object.entries(subs).map(([sub, tools]) => ({ text: `${m}:${sub}`, tools }))),
-  ];
-  for (const parts of units) {
-    for (const [names, suffix, kind, allowed] of [
-      [wantL, "", "listed", listable],
-      [wantD, "," + dyn, "demand", (n: string) => listable(n) || wantD.has(n)],
-    ] as const) {
-      for (const { text, tools } of parts) {
-        const mine = tools.filter((n) => names.has(n));
-        if (!mine.some(differs) || !tools.every(allowed)) continue;
-        const level = sharedQuality(mine, Object.fromEntries(mine.map((n) => [n, { level: wanted(n) }]))).quality ?? "max";
-        // Worth it when it takes fewer components than naming the tools.
-        if (1 + mine.filter((n) => wanted(n) !== level).length >= mine.filter(differs).length) continue;
-        out.push({ text: `${text}${suffix}${level === whole ? "" : `,q_${qualityValue(level)}`}`, kind, tools: mine, say: `The definitions of ${text}: ${qualityText(level)}.` });
-      }
+  // Drops parts that change nothing. A single tool, a cut or a setting is only ever written when it is needed.
+  private prune(parts: Part[]): Part[] {
+    let kept = parts;
+    for (let i = 0; i < kept.length;) {
+      const without = kept.filter((_, j) => j !== i);
+      const droppable = ["preset", "module", "subModule"].includes(kept[i]!.unit);
+      if (droppable && without.length > 0 && this.serves(without)) kept = without;
+      else i++;
     }
-    if (!refresh()) return comps;
+    return kept;
   }
-  // Tools and parameters that differ from the component that serves them.
-  for (const [names, suffix, kind] of [[wantL, "", "listed"], [wantD, "," + dyn, "demand"]] as const) {
-    for (const n of names) {
-      const { level, parameters = {} } = wantedQuality(state, n);
-      if (differs(n)) out.push({ text: `op_${n}${suffix}${level === whole ? "" : `,q_${qualityValue(level)}`}`, kind, tools: [n], say: `The tool ${n}: ${qualityText(level)}.` });
-      for (const [p, q] of Object.entries(parameters)) out.push({ text: `op_${n}.${p},q_${qualityValue(q)}`, kind: "option", say: `The parameter ${p} of ${n} is shown at ${qualityValue(q)}.` });
-    }
+
+  // Fewest names wins, then no preset for one client or area, then the shorter text.
+  private ranked(selections: Part[][]): Part[][] {
+    return selections
+      .map((parts) => ({
+        parts,
+        names: parts.reduce((count, p) => count + 1 + (p.excludes?.length ?? 0), 0),
+        specific: parts.filter((p) => p.unit === "preset" && !GENERAL_PRESETS.includes(p.item)).length,
+        length: pathOf(this.write(parts)).length,
+      }))
+      .sort((x, y) => x.names - y.names || x.specific - y.specific || x.length - y.length)
+      .map((x) => x.parts);
   }
-  return [...out, ...rest];
-}
-
-// True when a path serves exactly the wanted tools.
-function servesTools(manifest: SelectionManifest, path: string, wantL: Set<string>, wantD: Set<string>): boolean {
-  let r;
-  try { r = read(manifest, path); } catch { return false; }
-  return sameSet(new Set(r.named), wantL) && sameSet(new Set(r.dynamic), wantD);
-}
-
-// True when a path serves exactly the wanted tools, level, format and definitions.
-function serves(manifest: SelectionManifest, path: string, wantL: Set<string>, wantD: Set<string>, state: BuilderState): boolean {
-  if (!servesTools(manifest, path, wantL, wantD)) return false;
-  const r = read(manifest, path);
-  return (wantD.size === 0 || r.level === state.level) && r.format === state.format
-    && ((!r.quality && !state.quality && !state.qualities)
-      || levelsText(r.tools, (n) => r.quality?.[n]) === levelsText(r.tools, (n) => wantedQuality(state, n)));
 }
 
 // Writes the shortest selection found for the state and checks it against the parser.
 export function buildPath(manifest: SelectionManifest, state: BuilderState): BuiltPath {
-  // Every definition in full: there are no levels to place.
-  if (state.qualities && Object.keys(state.qualities).length === 0 && (state.quality ?? "max") === "max") {
-    const { qualities: _none, ...rest } = state;
-    return buildPath(manifest, rest);
-  }
-  const cx = contextOf(manifest);
-  const { allNames, presetNames, presetSets } = cx;
-  const rawL = new Set(allNames.filter((n) => state.listed.has(n)));
-  const rawD = new Set(allNames.filter((n) => state.demand.has(n) && !state.listed.has(n)));
-  const wantL = new Set([...rawL].filter((n) => !isBlocked(manifest, state, n)));
-  const wantD = new Set([...rawD].filter((n) => !isBlocked(manifest, state, n)));
-  const g = globals(state);
-  const done = (comps: Component[], verified: boolean, isDefault?: boolean): BuiltPath =>
-    ({ path: pathOf(comps), comps, wantL, wantD, verified, ...(isDefault ? { isDefault } : {}) });
-  if (wantL.size + wantD.size === 0) return { ...done([], false), empty: true };
-
-  const dyn = "fl_dynamic" + (state.level === 2 ? "" : ":" + state.level);
-  const leveled = (comps: Component[], shared = true) => withLevels(manifest, comps, g.length, wantL, wantD, state, dyn, shared);
-  const candidates: Component[][] = [];
-
-  // One preset, or nothing at all.
-  const preferred = state.preset && presetNames.includes(state.preset) ? [state.preset] : [];
-  for (const p of ["", ...preferred, ...presetNames]) {
-    const set = p ? presetSets[p]! : undefined;
-    const comps: Component[] = [...(set ? [{ text: p, kind: (set.dynamic.size ? "demand" : "listed") as ComponentKind, tools: [...set.named, ...set.dynamic], say: `The ${p} preset.` }] : []), ...g];
-    if (!servesTools(manifest, pathOf(comps), wantL, wantD)) continue;
-    const path = leveled(comps);
-    if (!serves(manifest, pathOf(path), wantL, wantD, state)) continue;
-    // With modules or tools at levels of their own, another selection may be shorter.
-    if (!path.slice(comps.length - g.length).some((c) => !/^(op_[^.,]*\.|q_|f_|fl_|readonly$|-)/.test(c.text))) return done(path, true, path.length === 0);
-    candidates.push(path, leveled(comps, false));
-  }
-
-  // Whole modules, sub-modules or tools that hold the given tools and nothing outside "allowed".
-  const units = (tools: Set<string>, allowed: Set<string>): { text: string; say: string }[] => {
-    const out: { text: string; say: string }[] = [];
-    for (const [m, subs] of Object.entries(manifest.modules)) {
-      const all = Object.values(subs).flat();
-      if (!all.some((n) => tools.has(n))) continue;
-      if (all.every((n) => allowed.has(n))) { out.push({ text: presetNames.includes(m) ? "m_" + m : m, say: `the ${m} module` }); continue; }
-      for (const [sub, names] of Object.entries(subs)) {
-        if (!names.some((n) => tools.has(n))) continue;
-        if (names.length > 1 && names.every((n) => allowed.has(n))) out.push({ text: `${m}:${sub}`, say: `${m}: ${sub}` });
-        else names.filter((n) => tools.has(n)).forEach((n) => out.push({ text: "op_" + n, say: n }));
-      }
-    }
-    return out;
-  };
-
-  // Tools a filter removes may be named or left out freely, so the path depends only on what is served.
-  const free = new Set(allNames.filter((n) => isBlocked(manifest, state, n)));
-  const okL = new Set([...wantL, ...free]);
-  const both = new Set([...wantL, ...wantD, ...free]);
-  const off = new Set(allNames.filter((n) => !wantL.has(n) && !wantD.has(n)));
-  const notListed = new Set(allNames.filter((n) => !wantL.has(n)));
-  const base = (p: string, demand: boolean): Component =>
-    ({ text: p + (demand ? "," + dyn : ""), kind: demand || presetSets[p]!.dynamic.size ? "demand" : "listed", say: `The ${p} preset${demand ? ", on demand" : ""}.` });
-  // A base to start from: nothing, a preset, core or all on demand, or a listed preset with all on demand.
-  const listedOnly = presetNames.filter((p) => presetSets[p]!.dynamic.size === 0);
-  const bases: Component[][] = [
-    [],
-    ...presetNames.map((p) => [base(p, false)]),
-    ...listedOnly.filter((p) => p === "core" || p === "all").map((p) => [base(p, true)]),
-    ...listedOnly.filter((p) => p !== "all" && presetNames.includes("all")).map((p) => [base(p, false), base("all", true)]),
-  ];
-  const started: Component[][] = [];
-  for (const start of bases) {
-    const comps = start.map((c) => ({ ...c }));
-    let served = { named: new Set<string>(), dynamic: new Set<string>() };
-    const refresh = () => {
-      if (comps.length === 0) return true;
-      try { const r = read(manifest, pathOf(comps)); served = { named: new Set(r.named), dynamic: new Set(r.dynamic) }; return true; } catch { return false; }
-    };
-    if (!refresh()) continue;
-    // Cut inside the base what it lists but should not.
-    const unwanted = new Set([...served.named].filter((n) => !okL.has(n)));
-    if (unwanted.size && comps[0]) {
-      const cuts = units(unwanted, notListed);
-      const [name = "", ...flags] = comps[0].text.split(",");
-      comps[0].text = [name, ...cuts.map((c) => "-" + c.text), ...flags].join(",");
-      comps[0].say = comps[0].say.replace(/\.$/, "") + ` without ${cuts.map((c) => c.say).join(", ")}.`;
-      if (!refresh()) continue;
-    }
-    // Add what is missing: listed first, then on demand.
-    const needL = new Set([...wantL].filter((n) => !served.named.has(n)));
-    comps.push(...cover(cx, needL, okL, "", "listed", "listed"));
-    const needD = new Set([...wantD].filter((n) => !served.dynamic.has(n)));
-    comps.push(...cover(cx, needD, both, "", "demand", "on demand").map((c) => ({ ...c, text: c.text + "," + dyn })));
-    if (!refresh()) continue;
-    // Cut what is served but should be off.
-    const extra = new Set([...served.named, ...served.dynamic].filter((n) => off.has(n) && !free.has(n)));
-    comps.push(...units(extra, off).map((c) => ({ text: "-" + c.text, kind: "filter" as ComponentKind, say: `Removes ${c.say}.` })));
-    started.push([...comps, ...g]);
-  }
-  // Drops components that change nothing.
-  const prune = (comps: Component[]): Component[] => {
-    let kept = comps;
-    for (let i = 0; i < kept.length - g.length;) {
-      const without = kept.filter((_, j) => j !== i);
-      // A single tool or a cut is only ever written when it is needed.
-      if (/^(op_|-)/.test(kept[i]!.text)) { i++; continue; }
-      if (without.length > g.length && serves(manifest, pathOf(without), wantL, wantD, state)) kept = without;
-      else i++;
-    }
-    return kept;
-  };
-  const isSpecific = (item: string) => presetNames.includes(item) && !GENERAL_PRESETS.includes(item);
-  // Fewest names wins, then no preset for one client or area, then the shorter text.
-  const ranked = (list: Component[][]) => list
-    .map((c) => ({ c, text: pathOf(c), names: pathOf(c).slice(5).split(/[/,]/).filter((w) => w && !/^(fl|f|q)_/.test(w)) }))
-    .map((x) => ({ ...x, names: x.names.length, specific: x.names.filter(isSpecific).length }))
-    .sort((x, y) => x.names - y.names || x.specific - y.specific || x.text.length - y.text.length)
-    .map((x) => x.c);
-  // Placing levels is slow, so only the shortest selections get them.
-  for (const comps of ranked(started.filter((c) => servesTools(manifest, pathOf(c), wantL, wantD))).slice(0, 4)) {
-    candidates.push(leveled(comps));
-    if (state.qualities) candidates.push(leveled(comps, false));
-  }
-  const found = ranked(ranked(candidates.filter((c) => serves(manifest, pathOf(c), wantL, wantD, state))).slice(0, 3).map(prune))[0];
-  if (found) return done(found, true);
-
-  // Tool by tool: always exact.
-  const comps = leveled([
-    ...[...wantL].map((n) => ({ text: "op_" + n, kind: "listed" as ComponentKind, tools: [n], say: `The tool ${n}, listed.` })),
-    ...[...wantD].map((n) => ({ text: "op_" + n + "," + dyn, kind: "demand" as ComponentKind, tools: [n], say: `The tool ${n}, on demand.` })),
-    ...g,
-  ]);
-  return done(comps, serves(manifest, pathOf(comps), wantL, wantD, state));
+  return new PathBuilder(manifest, state).build();
 }
 
 // True when a component is only the exclude of a tier.
@@ -436,8 +511,8 @@ export function stateOf(manifest: SelectionManifest, path: string): BuilderState
   const bare = parts.filter((c) => !isReadonly(c) && !isNoDestructive(c)).join("/") + (query ? "?" + query : "");
   const r = resolve(manifest, bare);
   // The one preset named by the path, when it is the whole selection.
-  const selecting = bare.split("?")[0]!.split("/").slice(2).filter((c) => c && !/^((fl|f|q)_|op_[^,]*\.)/i.test(c));
-  const word = selecting.length === 1 && !query ? selecting[0]!.replace(/^t_|,q_.*$/gi, "") : "";
+  const [only, ...others] = parse(bare).url.filter((c) => c.action);
+  const word = only && others.length === 0 && !query && only.excludes.length === 0 && !only.dynamic ? only.action!.value : "";
   const preset = contextOf(manifest).presetNames.find((p) => nameKey(p) === nameKey(word));
   return {
     ...(preset ? { preset } : {}),

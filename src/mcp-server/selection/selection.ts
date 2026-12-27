@@ -45,6 +45,37 @@ export type ToolQuality = {
   parameters?: Record<string, Level>;
 };
 
+export const FULL: ToolQuality = { level: "max" };
+
+// The quality of a tool; one with none of its own is shown in full.
+export function qualityFor(quality: Record<string, ToolQuality> | undefined, name: string): ToolQuality {
+  return quality && Object.hasOwn(quality, name) ? quality[name]! : FULL;
+}
+
+// The quality a tool is described at: at low, its search result already says as much.
+// A listed tool is described with more than the tool list shows.
+export function describedQuality(quality: ToolQuality, listed = false): ToolQuality {
+  const at = (level: Level) => ({ ...quality, level: qualityOf(level, hasDescription(quality.level)) });
+  const level = levelOf(quality.level);
+  if (level === "low") return at("eco");
+  if (!listed) return quality;
+  return level === "eco" ? at("good") : FULL;
+}
+
+const LEVEL_TEXT: Record<Level, string> = {
+  max: "complete",
+  best: "every parameter, with the first sentence of its text",
+  good: "every parameter, with a sentence only where the model writes free text",
+  eco: "mandatory and common parameters",
+  low: "name and summary",
+};
+
+// Says what a definition at a quality has.
+export function qualityText(q: Quality): string {
+  if (!hasDescription(q)) return LEVEL_TEXT[levelOf(q)];
+  return levelOf(q) === "low" ? "name and complete description" : `complete description, and ${LEVEL_TEXT[levelOf(q)]}`;
+}
+
 // How many of the best search results carry their input schema.
 export type InlineSchemas = number | "all";
 
@@ -335,14 +366,14 @@ export class Selection {
 }
 
 export type SharedQuality = {
-  // The level most of the tools, or of their groups, have; full when absent.
-  quality?: Quality;
+  // The level most of the tools, or of their groups, have.
+  quality: Quality;
   // The tools that differ from it, or have parameters with a level of their own.
-  qualities?: Record<string, ToolQuality>;
+  qualities: Record<string, ToolQuality>;
 };
 
 // Returns the most common level; the fuller one wins a tie.
-function mostCommon(levels: Quality[]): Quality {
+export function mostCommon(levels: Quality[]): Quality {
   const count = (q: Quality) => levels.filter((level) => level === q).length;
   return [...QUALITIES].reverse().reduce((a, b) => count(b) > count(a) ? b : a);
 }
@@ -351,21 +382,18 @@ function mostCommon(levels: Quality[]): Quality {
 // With groups, the level most groups have, so one large group does not decide for all.
 export function sharedQuality(
   tools: string[],
-  quality: Record<string, ToolQuality> = {},
+  quality?: Record<string, ToolQuality>,
   groupOf: (tool: string) => string = () => "",
 ): SharedQuality {
   const groups = new Map<string, Quality[]>();
   for (const name of tools) {
     const group = groupOf(name);
-    groups.set(group, [...(groups.get(group) ?? []), quality[name]?.level ?? DEFAULT_QUALITY]);
+    groups.set(group, [...(groups.get(group) ?? []), qualityFor(quality, name).level]);
   }
   const shared = mostCommon([...groups.values()].map(mostCommon));
-  const own = tools.map((name) => [name, quality[name] ?? { level: DEFAULT_QUALITY }] as const)
+  const own = tools.map((name) => [name, qualityFor(quality, name)] as const)
     .filter(([, q]) => q.level !== shared || q.parameters);
-  return {
-    ...(shared !== DEFAULT_QUALITY ? { quality: shared } : {}),
-    ...(own.length > 0 ? { qualities: Object.fromEntries(own) } : {}),
-  };
+  return { quality: shared, qualities: Object.fromEntries(own) };
 }
 
 // Reads a list of feature flags with their values, or throws if one is not a feature.

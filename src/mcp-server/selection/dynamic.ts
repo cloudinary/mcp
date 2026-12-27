@@ -7,10 +7,10 @@ import * as z from "zod";
 import type { CloudinaryCore } from "../../core.js";
 import { type MCPServerContext, mcpServerContext } from "../shared.js";
 import type { CatalogEntry, Tier } from "./catalog.js";
-import { nameKey, withoutClientPrefix } from "./names.js";
+import { matchesName, nameKey, withoutClientPrefix, wordsOf } from "./names.js";
 import { findParameters, inputSchemaOf, type JsonSchema, parametersOf } from "./parameters.js";
-import { definitionOf, FULL, parameterSchemaOf, summary, unknownArguments, validateArguments } from "./quality.js";
-import { type DynamicLevel, hasDescription, type InlineSchemas, type Level, levelOf, qualityOf, readQuality, type ToolQuality } from "./selection.js";
+import { definitionOf, parameterSchemaOf, summary, unknownArguments, validateArguments } from "./quality.js";
+import { describedQuality, type DynamicLevel, FULL, type InlineSchemas, type Level, levelOf, qualityFor, readQuality, type ToolQuality } from "./selection.js";
 
 export type DynamicOptions = {
   level: DynamicLevel;
@@ -219,21 +219,14 @@ export async function executeTier(
   return executeTool(selected, name, args, getSDK, ctx, quality);
 }
 
-// Writes text as words joined with "-": "searchFolders" and "search folders" as "search-folders".
-const dashed = (text: string) =>
-  text.replace(/([a-z\d])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
-
 // Scores a tool against the terms: name and group matches outrank summary matches.
 // Names and groups are compared by their words, and a whole name in any style; the summary also as typed.
 function matchScore(entry: CatalogEntry, terms: string[]): number {
-  const name = dashed(entry.def.name);
-  const groups = entry.subModules.map(dashed);
   const text = summary(entry.def.description).toLowerCase();
   let score = 0;
   for (const term of terms) {
-    const given = withoutClientPrefix(term);
-    const words = dashed(given);
-    if (words && (nameKey(given) === nameKey(name) || [name, ...groups].some((known) => known.includes(words)))) score += 2;
+    const words = wordsOf(withoutClientPrefix(term));
+    if (matchesName(term, entry.def.name, entry.subModules)) score += 2;
     else if (text.includes(term.toLowerCase()) || (words && text.includes(words))) score += 1;
   }
   return score;
@@ -256,7 +249,7 @@ function searchTools(
       const { name, description } = entry.def;
       // A schema is large, so a listing without terms carries none.
       const inline = terms.length > 0 && rank < inlineHits
-        ? definitionOf(entry, describedQuality(quality?.[name]))
+        ? definitionOf(entry, describedQuality(qualityFor(quality, name)))
         : undefined;
       return {
         name,
@@ -291,22 +284,6 @@ type DescribeOptions = {
   quality: DynamicOptions["quality"];
 };
 
-// The quality a tool is described at: at low, its search result already says as much.
-function describedQuality(quality: ToolQuality = FULL): ToolQuality {
-  return levelOf(quality.level) === "low"
-    ? { ...quality, level: qualityOf("eco", hasDescription(quality.level)) }
-    : quality;
-}
-
-// The quality a listed tool is described at: more than the tool list already shows.
-function listedToolQuality(quality: ToolQuality = FULL): ToolQuality {
-  const level = levelOf(quality.level);
-  if (level === "low") return describedQuality(quality);
-  return level === "eco"
-    ? { ...quality, level: qualityOf("good", hasDescription(quality.level)) }
-    : FULL;
-}
-
 // Finds the served tool a name stands for, in any style and with a client's prefix, as in "mcp__cld__search_assets".
 // A name that stands for none is returned as given.
 function servedNames(...served: Map<string, CatalogEntry>[]): (given: string) => string {
@@ -322,14 +299,11 @@ function mergeRequests(requests: DescribeRequest[], options: DescribeOptions) {
   const merged = new Map<string, { name: string; quality: ToolQuality; parameters: Set<string> | undefined }>();
   for (const { name: given, parameters, quality: asked } of requests) {
     const name = servedName(given);
-    const own = quality && Object.hasOwn(quality, name) ? quality[name] : undefined;
     const wanted = asked
       ? { level: readQuality(asked) }
       : parameters?.length
       ? FULL
-      : listed.has(name)
-      ? listedToolQuality(own)
-      : describedQuality(own);
+      : describedQuality(qualityFor(quality, name), listed.has(name));
     const key = `${wanted.level}${wanted.parameters ? " own" : ""} ${name}`;
     const known = merged.get(key);
     if (!known) {

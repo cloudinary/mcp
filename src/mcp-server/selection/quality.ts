@@ -18,7 +18,7 @@ import {
   propertiesOf,
   wrappedObjects,
 } from "./parameters.js";
-import { hasDescription, type Level, levelOf, type Quality, type ToolQuality } from "./selection.js";
+import { FULL, hasDescription, type Level, levelOf, type Quality, type ToolQuality } from "./selection.js";
 
 const UPLOAD_PARAMETERS = [
   "public_id",
@@ -48,8 +48,6 @@ export const COMMON_PARAMETERS: Record<string, string[]> = {
 export const FULL_PARAMETERS: Record<string, string[]> = {
   "search-assets": ["expression"],
 };
-
-export const FULL: ToolQuality = { level: "max" };
 
 export type Definition = {
   description: string;

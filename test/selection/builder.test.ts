@@ -33,6 +33,8 @@ function unpack(p: Packed): BuilderState {
     format: p.format as BuilderState["format"],
     inline: p.inline,
     outs: p.outs,
+    quality: "max",
+    qualities: {},
   };
 }
 
@@ -96,13 +98,6 @@ describe("buildPath", () => {
   test("a module at the level of every tool is written without its own q_", () => {
     const path = "/mcp/video/collections/q_auto:eco";
     expect(buildPath(manifest, { ...stateOf(manifest, path), qualities: {} }).path).toBe(path);
-  });
-
-  test("no levels and an empty list of levels give the same path", () => {
-    for (const path of ["/mcp", "/mcp/core,-op_upload-asset", "/mcp/video/collections", "/mcp/core/video,fl_dynamic"]) {
-      const state: BuilderState = { ...stateOf(manifest, path), quality: "max" };
-      expect(buildPath(manifest, { ...state, qualities: {} }).path).toBe(buildPath(manifest, { ...state, qualities: undefined }).path);
-    }
   });
 
   test("a parameter in full needs no component once its tool is in full", () => {
@@ -247,6 +242,8 @@ describe("buildPath", () => {
         format: (["json", "json", "csv", "auto"] as const)[Math.floor(rnd() * 4)]!,
         inline: demand.size > 0 && rnd() < 0.3,
         outs: rnd() < 0.3,
+        quality: "max",
+        qualities: {},
       };
       const built = buildPath(manifest, state);
       if (built.empty) continue;

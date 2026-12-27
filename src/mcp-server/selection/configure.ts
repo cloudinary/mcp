@@ -16,7 +16,8 @@ import {
 
 export const CONFIGURE_TOOL = "configure-mcp";
 
-export type McpConfig = SharedQuality & {
+// The levels are absent when every definition is complete.
+export type McpConfig = Partial<SharedQuality> & {
   surface: "hosted" | "local";
   run: "stdio" | "url";
   url?: string;
@@ -39,6 +40,7 @@ export function mcpConfigOf(
   req: Request | undefined,
   selection: ResolvedSelection,
 ): McpConfig {
+  const { quality, qualities } = sharedQuality(selection.tools, selection.quality);
   const served = {
     listed: selection.named,
     onDemand: selection.dynamic,
@@ -46,7 +48,8 @@ export function mcpConfigOf(
     format: selection.format,
     features: selection.features,
     ...(selection.inlineSchemas !== undefined ? { inlineSchemas: selection.inlineSchemas } : {}),
-    ...sharedQuality(selection.tools, selection.quality),
+    ...(quality !== "max" ? { quality } : {}),
+    ...(Object.keys(qualities).length > 0 ? { qualities } : {}),
   };
   const hostedOrigin = isRemoteMCP() ? process.env["OAUTH_WRAPPER_ORIGIN"] : undefined;
   if (hostedOrigin) {
@@ -83,13 +86,13 @@ function syntaxLines(config: McpConfig): string[] {
 }
 
 // How much of the tool definitions is served; undefined when all are complete.
-function qualityLine({ quality, qualities = {} }: McpConfig): string | undefined {
-  if (!quality && Object.keys(qualities).length === 0) return undefined;
+function qualityLine({ quality = "max", qualities = {} }: McpConfig): string | undefined {
+  if (quality === "max" && Object.keys(qualities).length === 0) return undefined;
   const own = Object.entries(qualities).flatMap(([name, { level, parameters = {} }]) => [
-    ...(level !== (quality ?? "max") ? [`${name} ${qualityValue(level)}`] : []),
+    ...(level !== quality ? [`${name} ${qualityValue(level)}`] : []),
     ...Object.entries(parameters).map(([p, q]) => `${name}.${p} ${qualityValue(q)}`),
   ]);
-  return `Tool definitions: quality ${qualityValue(quality ?? "max")}${own.length > 0 ? `, except ${own.join(", ")}` : ""}.`;
+  return `Tool definitions: quality ${qualityValue(quality)}${own.length > 0 ? `, except ${own.join(", ")}` : ""}.`;
 }
 
 // The tool result: a summary for the model and the full configuration for the app.

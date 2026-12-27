@@ -70,7 +70,7 @@ The generator compiles its own output before it merges these edits back, with th
 | File | Responsibility |
 |---|---|
 | `groups.ts` | Data only: `MODULES` (module → sub-module → tools), `PRESETS`, `ALIASES`, default preset |
-| `names.ts` | Syntax keys, `nameKey()` (the one comparison of names: no case, `_` or `-`), reserved names |
+| `names.ts` | Syntax keys, `nameKey()` (the one comparison of names: no case, `_` or `-`), `matchesName()` for search terms, reserved names |
 | `catalog.ts` | `ToolCatalog`: every tool definition joined with its groups and tier; name lookups |
 | `generated.ts` | The hand edits of the generated server files, typed for the rest of this folder |
 | `operator.ts` | `debugLogger` (debug output without the Authorization header) and `dropStaticCredentials` (removes the operator's credentials from the environment) |

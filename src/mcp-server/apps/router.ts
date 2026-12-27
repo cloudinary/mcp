@@ -2,6 +2,7 @@
  * The router app: shown for a dynamic executor, it loads the app of the tool the executor runs.
  */
 
+import { nameKey, withoutClientPrefix } from "../selection/names.js";
 import type { McpApp } from "./config.js";
 
 const ROOT = "ui://cloudinary/router";
@@ -54,9 +55,9 @@ const ROUTER_JS = /* js */ `
   };
   // The tool a name stands for, matched as the executors do.
   var servedName = function(given) {
-    var key = function(n) { return n.trim().toLowerCase().replace(/[-_]/g, ""); };
+    var key = ${nameKey}, withoutPrefix = ${withoutClientPrefix};
     var find = function(k) { return Object.keys(TOOLS).find(function(n) { return key(n) === k; }); };
-    return find(key(given)) || find(key(given.replace(/^[^]*__/, "")));
+    return find(key(given)) || find(key(withoutPrefix(given)));
   };
   var open = function(call, input) {
     var name = servedName(call.name);

@@ -2,7 +2,7 @@
  * The home page: choose tools, see their cost, and add the server to a client.
  */
 
-import { buildPath, clients as installClients, DEFAULT_INLINE_SCHEMAS, hasDescription, levelOf as baseLevel, LEVELS, pathOf, qualityByModule, qualityOf, qualityValue, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
+import { buildPath, clients as installClients, DEFAULT_INLINE_SCHEMAS, describedQuality, hasDescription, levelOf as baseLevel, LEVELS, matchesName, pathOf, qualityByModule, qualityOf, qualityText, qualityValue, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
 
 const manifest = JSON.parse(document.getElementById("home-manifest").textContent);
 const config = JSON.parse(document.getElementById("home-config").textContent);
@@ -213,16 +213,10 @@ const state = {
   open: new Set(), q: "", editing: false, error: "", client: "cursor", hover: null,
 };
 
-const LEVEL_NOTES = {
-  max: "Complete tool definitions.",
-  best: "Every parameter, with the first sentence of its text.",
-  good: "Every parameter, with a sentence only where the model writes free text.",
-  eco: "Mandatory and common parameters. The other names are listed, and the model can ask for them.",
-  low: "Only the name and summary of each tool.",
+const qualityNote = (q) => {
+  const text = q === "max" ? "complete tool definitions" : qualityText(q);
+  return `${text[0].toUpperCase()}${text.slice(1)}.${baseLevel(q) === "eco" ? " The other names are listed, and the model can ask for them." : ""}`;
 };
-const qualityNote = (q) => !hasDescription(q) ? LEVEL_NOTES[q]
-  : baseLevel(q) === "low" ? "Only the name and complete description of each tool."
-  : `${LEVEL_NOTES[baseLevel(q)]} Tool descriptions are complete.`;
 
 const CLAUDE_CHARS_PER_TOKEN = 2.75, GPT_CHARS_PER_TOKEN = 4.4;
 
@@ -289,14 +283,14 @@ async function loadLive() {
 }
 
 // The tools with a level or parameters of their own. Without a level, a tool follows the level of every tool.
-const ownLevels = ({ quality = "max", qualities = {} }) => Object.fromEntries(Object.entries(qualities).map(([name, { level, ...own }]) =>
+const ownLevels = ({ quality, qualities }) => Object.fromEntries(Object.entries(qualities).map(([name, { level, ...own }]) =>
   [name, level === quality ? own : { ...own, level }]));
 
 // Loads a server path into the state through the server's own parser.
 function load(path) {
   const r = stateOf(manifest, path);
   for (const n of allNames) state.st.set(n, r.listed.has(n) ? "L" : r.demand.has(n) ? "D" : "O");
-  Object.assign(state, { preset: r.preset, readonly: r.readonly, noDestructive: r.noDestructive, level: r.level, format: r.format, quality: r.quality ?? "max", qualities: ownLevels(r), inline: r.inline, outs: r.outs, public: !!r.public });
+  Object.assign(state, { preset: r.preset, readonly: r.readonly, noDestructive: r.noDestructive, level: r.level, format: r.format, quality: r.quality, qualities: ownLevels(r), inline: r.inline, outs: r.outs, public: !!r.public });
 }
 
 const blocked = (t) => (state.readonly && t.tier !== "read") || (state.noDestructive && t.tier === "destructive");
@@ -320,14 +314,14 @@ const levelOf = (name, all = state.quality) => state.qualities[name]?.level ?? a
 // The size of a definition in characters, at a level.
 const sizeOf = (n, level) => byName.get(n).sizes[level][0] + byName.get(n).sizes[level][1];
 const fullChars = (n) => live ? live.defs.get(n)?.chars ?? 0 : sizeOf(n, "max");
-// On demand, a tool at low is described at eco.
-const servedAt = (n, level) => eff(n) === "D" && baseLevel(level) === "low" ? qualityOf("eco", hasDescription(level)) : level;
+// The level a tool is shown at: in the list, or when it is described.
+const servedAt = (n, level) => eff(n) === "D" ? describedQuality({ level }).level : level;
 const charsAt = (n, level) => fullChars(n) - sizeOf(n, "max") + sizeOf(n, servedAt(n, level));
 const toolChars = (n) => charsAt(n, levelOf(n));
 // The cost of a tool at each level, with its description kept whole when it is now.
 const tokensAt = (n) => (level) => charsAt(n, qualityOf(level, hasDescription(levelOf(n)))) / CLAUDE_CHARS_PER_TOKEN;
 
-const hit = (t) => { const q = state.q.trim().toLowerCase(); return !q || t.name.includes(q) || t.summary.toLowerCase().includes(q) || t.module.includes(q) || t.subModule.includes(q); };
+const hit = (t) => { const q = state.q.trim().toLowerCase(); return !q || matchesName(state.q, t.name, [t.module, t.subModule]) || t.summary.toLowerCase().includes(q); };
 
 // The tools a level is set for: a tool, or the tools shown and not off in a module ("m:assets") or sub-module ("s:assets:upload").
 function toolsOf(key) {
@@ -805,7 +799,7 @@ function applyConfig(c) {
   const features = Array.isArray(c.features) ? c.features : [], served = [...c.listed, ...c.onDemand].filter((n) => byName.has(n));
   const levels = qualityByModule(manifest, served, Object.fromEntries(served.map((n) => [n, { level: c.quality ?? "max", ...c.qualities?.[n] }])));
   Object.assign(state, {
-    readonly: false, noDestructive: false, quality: levels.quality ?? "max", qualities: ownLevels(levels),
+    readonly: false, noDestructive: false, quality: levels.quality, qualities: ownLevels(levels),
     level: [1, 2, 3].includes(c.level) ? c.level : 2,
     format: ["json", "csv", "auto"].includes(c.format) ? c.format : "json",
     inline: c.inlineSchemas ?? false, outs: features.includes("output_schemas"), public: false,

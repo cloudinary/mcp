@@ -6,15 +6,18 @@
 import { Catalog, type Tier, type ToolInfo } from "./catalog-core.js";
 import { type Quality, type ResolvedSelection, Selection } from "./selection.js";
 
+export { matchesName } from "./names.js";
 export { SelectionError, type SelectionErrorCode } from "./errors.js";
 export {
   DEFAULT_INLINE_SCHEMAS,
+  describedQuality,
   hasDescription,
   levelOf,
   LEVELS,
   QUALITIES,
   type Quality,
   qualityOf,
+  qualityText,
   qualityValue,
   type ResolvedSelection,
 } from "./selection.js";
@@ -107,6 +110,10 @@ export function resolve(
   url: string,
   headers: Record<string, string> = {},
 ): ResolvedSelection {
-  const request = new Request(new URL(url, "http://localhost"), { headers });
-  return Selection.fromRequest(request).resolve(catalogFrom(manifest));
+  return parse(url, headers).resolve(catalogFrom(manifest));
+}
+
+// Reads the components of a server URL or path; their names are not checked.
+export function parse(url: string, headers: Record<string, string> = {}): Selection {
+  return Selection.fromRequest(new Request(new URL(url, "http://localhost"), { headers }));
 }

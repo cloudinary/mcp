@@ -7,7 +7,8 @@ import * as z from "zod";
 import { type AnyToolDefinition, type CatalogEntry, ToolCatalog } from "./catalog.js";
 import { inputSchemaOf } from "./parameters.js";
 import { outputSchemaOf } from "./output.js";
-import { definitionOf, FULL } from "./quality.js";
+import { definitionOf } from "./quality.js";
+import { FULL } from "./selection.js";
 
 export const DESCRIBE_MCP_TOOL = "describe-mcp-tool";
 

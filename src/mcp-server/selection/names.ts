@@ -21,6 +21,17 @@ export function withoutClientPrefix(name: string): string {
   return name.replace(/^.*__/s, "");
 }
 
+// Writes text as words joined with "-": "searchFolders" and "search folders" as "search-folders".
+export function wordsOf(text: string): string {
+  return text.replace(/([a-z\d])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+}
+
+// True when a search term is the name, in any style, or its words are in the name or in one of the groups.
+export function matchesName(term: string, name: string, groups: string[]): boolean {
+  const given = withoutClientPrefix(term), words = wordsOf(given);
+  return words !== "" && (nameKey(given) === nameKey(name) || [name, ...groups].some((known) => wordsOf(known).includes(words)));
+}
+
 // Tiers an exclude can name.
 export const TIERS = ["write", "destructive"];
 
