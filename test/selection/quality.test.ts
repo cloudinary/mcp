@@ -474,12 +474,45 @@ describe("served definitions", () => {
       const path = `/mcp/core/q_auto:${value}`;
       const [byDefault, good, max] = await Promise.all([undefined, "auto:good", "max"].map(async (quality) =>
         (await describeWith(path, [{ name: "asset-rename", quality }]))[0]));
-      expect(byDefault).toEqual(good!);
+      expect(byDefault!.input_schema).toEqual(good!.input_schema!);
+      expect(byDefault!.description).toBe(value === "eco" ? good!.description! : full!.description!.trim());
       expect(names(byDefault!)).toHaveLength(11);
       expect(max).toEqual(full!);
     }
     const [low] = await describeWith("/mcp/core/q_auto:low", [{ name: "asset-rename" }]);
     expect(names(low!)).toEqual(["resource_type", "from_public_id", "to_public_id"]);
+  });
+
+  test("a listed tool keeps the level of its own parameters when it is described", async () => {
+    const [found] = await describeWith("/mcp/core/op_search-assets.fields,q_max/q_auto:eco", [{ name: "search-assets" }]);
+    expect(Object.fromEntries(shownIn(found!.input_schema))["fields"])
+      .toEqual(Object.fromEntries(shownIn(inputSchemaOf(entry("search-assets"))))["fields"]!);
+  });
+
+  test("a name every object has is an unknown tool, and the rest is still answered", async () => {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      const { error, text } = await serve("/mcp/core/q_auto").call("describe-tool", { tools: [{ name: "delete-asset" }, { name }] });
+      expect(error).toBe(false);
+      expect(text).toContain('"name":"delete-asset"');
+      expect(text).toContain(`Unknown tools: ${name}`);
+    }
+  });
+
+  test("one shortened parameter leaves the rest of a tool in full", async () => {
+    const [full] = await serve("/mcp/op_sign-upload").list();
+    const [short] = await serve("/mcp/op_sign-upload/op_sign-upload.eager,q_auto:low").list();
+    const uploads = (tool: Listed) => ({ ...(tool.inputSchema["properties"] as Record<string, JsonSchema>)["uploads"], items: undefined });
+    expect(uploads(full!)["minItems"]).toBe(1);
+    expect(uploads(short!)).toEqual(uploads(full!));
+    const [search] = await serve("/mcp/op_search-assets/op_search-assets.fields,q_auto:low").list();
+    expect(search!.description).toStartWith(`${entry("search-assets").def.description.trim()}\n\nAlso: fields.`);
+  });
+
+  test("an inline schema comes with the choice between parameters at every level", async () => {
+    for (const end of ["", "/q_auto", "/q_auto:eco", "/q_auto:description"]) {
+      const { text } = await serve(`/mcp/all/fl_dynamic/fl_inline_schemas${end}`).call("search-tools", { search_terms: ["visual-search-assets"] });
+      expect(text).toContain("Give exactly one of: image_url, image_asset_id, text.");
+    }
   });
 
   test("a dynamic tool is described at its own level, and low as eco", async () => {

@@ -5,7 +5,6 @@ import { buildManifest } from "../../src/mcp-server/selection/manifest.ts";
 
 const manifest: SelectionManifest = JSON.parse(JSON.stringify(buildManifest(ToolCatalog.load(), "0.0.0")));
 const modules = Object.entries(manifest.modules).map(([m, subs]) => ({ m, subs, all: Object.values(subs).flat() }));
-const OTHER_PRESETS = ["asset-management", "environment-config", "structured-metadata", "analysis", "media-generation", "video", "claude", "chatgpt"];
 
 type Mark = "L" | "D" | "O";
 // The state of a path with some tools set to listed, on demand or off, as a click in the builder does.
@@ -49,9 +48,6 @@ describe("one click from a preset", () => {
             try { same = key(without) === key(b.path); } catch { /* not a path */ }
             expect(same && without).toBe(false);
           }
-          // Only the general presets inside a changed selection.
-          const words = b.path.slice(5).split(/[/,]/);
-          if (words.length > 1) expect(words.filter((w) => OTHER_PRESETS.includes(w))).toEqual([]);
         }
       }
     }, 30000);
@@ -83,7 +79,25 @@ describe("known cases", () => {
     state.listed = new Set(generation.filter((n) => !prompts.includes(n)));
     expect(buildPath(manifest, state).path).toBe("/mcp/generation:image/generation:video");
   });
-  test("a changed client preset is written from core", () => {
+  test("a general preset wins over a client preset with the same tools", () => {
     expect(built("/mcp/chatgpt", ["delete-asset"], "O")).toBe("/mcp/core,-op_delete-asset");
+    expect(built("/mcp", generation, "L")).toBe("/mcp/default/generation");
+  });
+  test("a sub-module instead of its module without two tools", () => {
+    expect(built("/mcp/core", manifest.modules["analysis"]!["image"]!, "L")).toBe("/mcp/core/analysis:image");
+  });
+  test("any preset is a starting point, at every level", () => {
+    const collections = modules.find((x) => x.m === "collections")!.all;
+    for (const [start, tools, mark, path] of [
+      ["/mcp/video", collections, "L", "/mcp/video/collections"],
+      ["/mcp/video", ["list-video-elements"], "O", "/mcp/video,-op_list-video-elements"],
+      ["/mcp/video", ["upload-asset"], "L", "/mcp/video/op_upload-asset"],
+      ["/mcp/asset-management", ["delete-asset"], "O", "/mcp/asset-management,-op_delete-asset"],
+      ["/mcp/claude", ["delete-asset"], "O", "/mcp/claude,-op_delete-asset"],
+    ] as const) {
+      for (const [quality, suffix] of [["max", ""], ["eco", "/q_auto:eco"], ["good", "/q_auto"]] as const) {
+        expect(buildPath(manifest, { ...click(start, [...tools], mark), quality, qualities: {} }).path).toBe(path + suffix);
+      }
+    }
   });
 });

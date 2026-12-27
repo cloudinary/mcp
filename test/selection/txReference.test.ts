@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import type { CloudinaryCore } from "../../src/core.ts";
+import { ToolCatalog } from "../../src/mcp-server/selection/catalog.ts";
 import { trimSdkCode, txReference } from "../../src/mcp-server/txReference.ts";
 
 const block = (tag: string, code: string) => `\`\`\`${tag}\n${code}\n\`\`\``;
@@ -33,6 +35,7 @@ describe("transformation reference", () => {
   test.each([
     ["no code", "# Rules\n\nText\n"],
     ["a single tagged block", `Text\n\n${block("url", "w_100")}\n\nText`],
+    ["blocks with the same tag", `${block("url", "w_100")}\n\n${block("url", "w_200")}\n`],
     ["untagged blocks", `${block("", "a_90")}\n\n${block("", "w_100")}\n`],
     ["a block that is never closed", `${run}\n\n\`\`\`js\ncode\n\nA rule`],
     ["a missing closing fence before another block", `\`\`\`js\ncode\n\nA rule\n\n${run}`],
@@ -40,6 +43,22 @@ describe("transformation reference", () => {
   ])("returns the page unchanged with %s", (_name, text) => {
     expect(trimSdkCode(text)).toEqual({ text, languages: [] });
     expect(txReference(text)).toBe(`# Cloudinary Transformation Rules Documentation\n\n${text}`);
+  });
+
+  test("the tool returns the page this way", async () => {
+    const { tool } = ToolCatalog.load().get("get-tx-reference")!.def as unknown as {
+      tool: (client: CloudinaryCore, args: object, ctx: object) => Promise<{ content: { text: string }[] }>;
+    };
+    const fetched = spyOn(globalThis, "fetch").mockImplementation((async () => new Response(page)) as unknown as typeof fetch);
+    try {
+      for (const language of [undefined, "react"]) {
+        const { content } = await tool({} as CloudinaryCore, { language }, {});
+        expect(content[0]!.text).toBe(txReference(page, language));
+      }
+      expect(fetched).toHaveBeenCalledTimes(2);
+    } finally {
+      fetched.mockRestore();
+    }
   });
 
   test("handles Windows line endings", () => {

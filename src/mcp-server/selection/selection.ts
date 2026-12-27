@@ -15,7 +15,7 @@ import {
   EXCLUDE_SIGN,
   KEY_PATTERN,
   KEYS,
-  normalize,
+  nameKey,
   READONLY_WORD,
   TIERS,
 } from "./names.js";
@@ -483,13 +483,13 @@ function parseSelect(text: string): Parsed {
 
 // Splits an item into its key and value; an item with no key is a plain word.
 // A leading "-" is the readable form of x_, and "readonly" of x_write.
-function readToken(token: string): [key: string, value: string] {
+export function readToken(token: string): [key: string, value: string] {
   if (token.startsWith(EXCLUDE_SIGN) && token.length > EXCLUDE_SIGN.length) {
     return ["x", token.slice(EXCLUDE_SIGN.length)];
   }
   const match = KEY_PATTERN.exec(token);
   if (match?.[1] && match[2]) return [match[1].toLowerCase(), match[2]];
-  return normalize(token) === READONLY_WORD ? ["x", "write"] : ["word", token];
+  return nameKey(token) === READONLY_WORD ? ["x", "write"] : ["word", token];
 }
 
 // Reads "name" or "name:value", records the value and returns the flag name.
@@ -501,7 +501,7 @@ function readFlag(
   const colon = text.indexOf(":");
   const name = colon < 0 ? text : text.slice(0, colon);
   const value = colon < 0 ? undefined : text.slice(colon + 1);
-  const flag = valid.find((f) => normalize(f) === normalize(name));
+  const flag = valid.find((f) => nameKey(f) === nameKey(name));
   if (!flag) {
     throw new SelectionError(
       "unknown_flag",
@@ -543,16 +543,16 @@ function readLevel(value: string | undefined): DynamicLevel {
 function readInlineSchemas(value: string): InlineSchemas {
   const text = value.trim().toLowerCase();
   if (text === ALL_RESULTS) return ALL_RESULTS;
-  if (/^[1-9]\d*$/.test(text)) return Number(text);
+  if (/^[1-9]\d{0,3}$/.test(text)) return Number(text);
   throw new SelectionError(
     "invalid_value",
-    `"${value}" is not a number of search results. Use a whole number from 1, or ${ALL_RESULTS}.`,
+    `"${value}" is not a number of search results. Use a whole number from 1 to 9999, or ${ALL_RESULTS}.`,
     ["1", String(DEFAULT_INLINE_SCHEMAS), ALL_RESULTS],
   );
 }
 
 function readFormat(value: string): Format {
-  const format = FORMATS.find((f) => f === normalize(value));
+  const format = FORMATS.find((f) => f === nameKey(value));
   if (!format) {
     throw new SelectionError(
       "invalid_value",
@@ -565,7 +565,7 @@ function readFormat(value: string): Format {
 
 // Reads "max", "auto" or "auto:level", the last two also with ":description".
 export function readQuality(value: string): Quality {
-  const text = normalize(value);
+  const text = nameKey(value);
   // auto:max is accepted and never shown.
   const known = QUALITIES.find((q) => text === qualityValue(q) || text === `${AUTO_QUALITY}:${q}`);
   if (known) return known;
@@ -618,7 +618,7 @@ function findParameter(
     );
   }
   const valid = catalog.parameterNames(name);
-  const known = valid.find((p) => normalize(p) === normalize(parameter));
+  const known = valid.find((p) => nameKey(p) === nameKey(parameter));
   if (!known) {
     throw new SelectionError(
       "unknown_parameter",
@@ -879,7 +879,7 @@ function applyExclude(
   catalog: Catalog,
   trail: string[],
 ): string[] {
-  const tier = normalize(exclude);
+  const tier = nameKey(exclude);
   if (tier === "write") {
     return names.filter((name) => catalog.get(name)?.tier === "read");
   }

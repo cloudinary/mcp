@@ -4,7 +4,7 @@
 
 import type { McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import type { CatalogEntry } from "./catalog.js";
-import { normalize } from "./names.js";
+import { nameKey } from "./names.js";
 import {
   choiceOf,
   choicesOf,
@@ -123,7 +123,7 @@ function shorten(schema: JsonSchema, level: Level): JsonSchema {
 }
 
 const lists = (list: string[] | undefined, name: string) =>
-  list?.some((item) => normalize(item) === normalize(name)) ?? false;
+  list?.some((item) => nameKey(item) === nameKey(name)) ?? false;
 
 // The part of a quality that is about parameters.
 type ParameterLevels = Omit<ToolQuality, "level"> & { level: Level };
@@ -209,9 +209,9 @@ function shortSchema(
     if (!required && objects.every((o) => propertiesOf(o).length === 0)) return undefined;
     // A tool shown as only its name and summary has no body to describe.
     if (quality.level === "low" && objects.every((o) => propertiesOf(o).length === 0)) return undefined;
-    if (wrapped[0]!.suffix) return { ...shorten({ ...property, items: undefined }, quality.level), items: objects[0]! };
+    if (wrapped[0]!.suffix) return { ...showParameter({ ...property, items: undefined }, quality.level), items: objects[0]! };
     return property["anyOf"]
-      ? { ...shorten({ ...property, anyOf: undefined }, quality.level), anyOf: objects }
+      ? { ...showParameter({ ...property, anyOf: undefined }, quality.level), anyOf: objects }
       : objects[0]!;
   });
 
@@ -257,9 +257,10 @@ export function definitionOf(entry: CatalogEntry, quality: ToolQuality): Definit
     : { inputSchema: null, hidden: [] };
   // At low a tool has no text about its parameters.
   const notes = level === "low" ? [] : [...(choice ? [choice] : []), ...hiddenText(hidden)];
-  const text = level === "max" || hasDescription(quality.level) ? description.trim() : summary(description);
+  const complete = level === "max" || hasDescription(quality.level);
+  const text = complete ? description.trim() : summary(description);
   const definition = {
-    description: hasDescription(quality.level)
+    description: complete
       ? [text, ...(notes.length > 0 ? [notes.join(" ")] : [])].join("\n\n")
       : [/[.!?]$/.test(text) ? text : `${text}.`, ...notes].join(" "),
     inputSchema,

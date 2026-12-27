@@ -11,14 +11,14 @@ export const KEY_PATTERN = /^(op|fl|m|t|x|f|q)_(.+)$/i;
 // Plain word that removes every tool that is not read-only.
 export const READONLY_WORD = "readonly";
 
-// Returns a name in the form used for comparison: lower case, "_" as "-".
-export function normalize(name: string): string {
-  return name.trim().toLowerCase().replace(/_/g, "-");
+// Returns a name in the form used for comparison: "listTags", "list_tags" and "list-tags" as "listtags".
+export function nameKey(name: string): string {
+  return name.trim().toLowerCase().replace(/[-_]/g, "");
 }
 
-// Returns the name of a tool or group in the form used for comparison: "listTags" and "list_tags" as "listtags".
-export function nameKey(name: string): string {
-  return normalize(name).replace(/-/g, "");
+// Removes the prefix a client puts before a tool name, as in "mcp__cld__search_assets".
+export function withoutClientPrefix(name: string): string {
+  return name.replace(/^.*__/s, "");
 }
 
 // Tiers an exclude can name.
@@ -29,9 +29,8 @@ export const EXCLUDE_SIGN = "-";
 
 // True when a group name would be read as a prefixed item or a reserved word.
 export function isReservedName(name: string): boolean {
-  const normalized = normalize(name);
-  return normalized === READONLY_WORD
-    || TIERS.includes(normalized)
-    || normalized.startsWith(EXCLUDE_SIGN)
-    || KEYS.some((key) => normalized.startsWith(normalize(key)));
+  const text = name.trim().toLowerCase();
+  return [READONLY_WORD, ...TIERS].includes(nameKey(name))
+    || text.startsWith(EXCLUDE_SIGN)
+    || KEYS.some((key) => text.replace(/-/g, "_").startsWith(key));
 }

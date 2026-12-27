@@ -251,16 +251,16 @@ export const PRESETS: Record<string, string[] | string> = {
   // The connectors listed in the Claude and ChatGPT directories.
   claude: "t_default,x_generation",
   chatgpt: "t_core",
-  // The tools of each server that preceded this one.
+  // The tools of each server that preceded this one; a new sub-module joins the preset that has the rest of its module.
   "asset-management":
-    "m_assets/m_collections/m_transformations:delivery/m_generation:image/m_generation:video/m_settings:usage",
+    "m_assets/m_collections/m_transformations,x_transformations:named/m_generation:image/m_generation:video/m_settings:usage",
   "environment-config":
-    "m_transformations:named/m_video:streaming-profiles/m_settings:upload-presets/m_settings:upload-mappings/m_settings:triggers",
+    "m_settings,x_settings:usage,x_settings:mcp/m_transformations:named/m_video:streaming-profiles",
   "structured-metadata": "m_structured-metadata",
-  analysis: "m_analysis:image",
-  "media-generation": "m_generation:image",
+  analysis: "m_analysis,x_analysis:video",
+  "media-generation": "m_generation,x_generation:video,x_generation:video-prompts",
   video:
-    "m_generation:video/m_generation:video-prompts/m_analysis:video/m_video:live-streams/m_video:canvas/m_video:elements",
+    "m_video,x_video:streaming-profiles/m_generation:video/m_generation:video-prompts/m_analysis:video",
 };
 
 // Old tool names still accepted in a selection, mapped to the current name.

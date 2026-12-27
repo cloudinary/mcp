@@ -267,6 +267,22 @@ describe("search terms", () => {
   test("a term with underscores finds tools named with dashes", async () => {
     expect(await names("video_analysis")).toContain("get-video-analysis-job");
   });
+
+  test("a tool is found by its name in every style", async () => {
+    for (const term of ["searchFolders", "SearchFolders", "searchfolders", "mcp__cld__search_folders"]) {
+      expect(await names(term)).toEqual(["search-folders"]);
+    }
+  });
+
+  test("a group is found the way the description writes it", async () => {
+    const streams = await names("video:live-streams");
+    expect(streams.length).toBeGreaterThan(0);
+    expect(await names("video (live-streams)")).toEqual(streams);
+  });
+
+  test("a term does not match across two words", async () => {
+    expect(await names("videos")).not.toContain("get-streaming-profile");
+  });
 });
 
 describe("describe", () => {
@@ -303,7 +319,7 @@ describe("describe", () => {
   });
 
   test("only the parameters named, by path and without the tool description", async () => {
-    const [found] = await describeOk([{ name: "upload-asset", parameters: ["eager", "public-id"] }]);
+    const [found] = await describeOk([{ name: "upload-asset", parameters: ["eager", "publicId"] }]);
     expect(Object.keys(found)).toEqual(["name", "execute_with", "parameters"]);
     expect(Object.keys(found.parameters)).toEqual(["eager", "public_id"]);
     expect(found.parameters["eager"].description.length).toBeGreaterThan(20);

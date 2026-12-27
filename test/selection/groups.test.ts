@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { resolve, type SelectionManifest } from "../../src/mcp-server/selection/browser.ts";
 import { ToolCatalog } from "../../src/mcp-server/selection/catalog.ts";
 import { SelectionError } from "../../src/mcp-server/selection/errors.ts";
 import { ESSENTIAL_TOOLS, MODULES, PRESETS } from "../../src/mcp-server/selection/groups.ts";
+import { buildManifest } from "../../src/mcp-server/selection/manifest.ts";
 import { createPolicy } from "../../src/mcp-server/selection/server.ts";
 import {
   presetTools,
@@ -63,6 +65,26 @@ describe("presets", () => {
       expect(tools(`t_${preset}`)).toEqual(expected);
     });
   }
+
+  test("a new sub-module joins the preset that has the rest of its module", () => {
+    const manifest: SelectionManifest = structuredClone(buildManifest(catalog, "0.0.0"));
+    for (const [module, subModules] of Object.entries(manifest.modules)) {
+      subModules["new"] = [`new-${module}`];
+      manifest.tools.push({ ...manifest.tools[0]!, name: `new-${module}`, module, subModule: `${module}:new` });
+    }
+    const gained = Object.fromEntries(Object.keys(EXISTING).map((preset) => [
+      preset,
+      resolve(manifest, `/mcp/t_${preset}`).tools.filter((name) => name.startsWith("new-")).sort(),
+    ]));
+    expect(gained).toEqual({
+      "asset-management": ["new-assets", "new-collections", "new-transformations"],
+      "environment-config": ["new-settings"],
+      "structured-metadata": ["new-structured-metadata"],
+      analysis: ["new-analysis"],
+      "media-generation": ["new-generation"],
+      video: ["new-video"],
+    });
+  });
 
   const split = (selection: string) => {
     const { mode, named, dynamic } = Selection.parse(selection).resolve(catalog);

@@ -106,6 +106,7 @@ export class Catalog<D extends ToolInfo = ToolInfo> {
     // A preset and a module may have the same name.
     this.presetIndex = indexNames("Preset", this.presets);
     this.moduleIndex = indexNames("Module", this.modules);
+    this.subModuleIndex = indexNames("Sub-module", this.subModules);
     const reserved = [...this.presets, ...this.modules].filter(isReservedName);
     if (reserved.length > 0) {
       throw new Error(`Reserved group names: ${reserved.join(", ")}`);
@@ -126,6 +127,7 @@ export class Catalog<D extends ToolInfo = ToolInfo> {
 
   private readonly presetIndex: Map<string, string>;
   private readonly moduleIndex: Map<string, string>;
+  private readonly subModuleIndex: Map<string, string>;
   private readonly toolIndex: Map<string, string>;
 
   // Whether the tool runs without credentials.
@@ -149,8 +151,7 @@ export class Catalog<D extends ToolInfo = ToolInfo> {
 
   // Takes a sub-module qualified as "module:sub-module".
   findSubModule(name: string): string | undefined {
-    const wanted = nameKey(name);
-    return this.subModules.find((subModule) => nameKey(subModule) === wanted);
+    return this.subModuleIndex.get(nameKey(name));
   }
 
   // Returns a preset's tool names, or its selection in the path syntax.

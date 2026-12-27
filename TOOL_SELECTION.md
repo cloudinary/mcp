@@ -76,14 +76,14 @@ Each server that preceded this one has a preset with the same tools:
 
 | Preset | Contents |
 |---|---|
-| `asset-management` | `assets`, `collections`, `transformations:delivery`, `generation:image`, `generation:video`, `settings:usage` |
-| `environment-config` | `transformations:named`, `video:streaming-profiles`, `settings:upload-presets`, `settings:upload-mappings`, `settings:triggers` |
+| `asset-management` | `assets`, `collections`, `transformations` without `named`, `generation:image`, `generation:video`, `settings:usage` |
+| `environment-config` | `settings` without `usage` and `mcp`, `transformations:named`, `video:streaming-profiles` |
 | `structured-metadata` | `structured-metadata` |
-| `analysis` | `analysis:image` |
-| `media-generation` | `generation:image` |
-| `video` | `generation:video`, `generation:video-prompts`, `analysis:video`, `video:live-streams`, `video:canvas`, `video:elements` |
+| `analysis` | `analysis` without `video` |
+| `media-generation` | `generation` without `video` and `video-prompts` |
+| `video` | `video` without `streaming-profiles`, `generation:video`, `generation:video-prompts`, `analysis:video` |
 
-These presets are written over modules, so they gain a tool when one of their modules does.
+These presets are written over modules, so they gain a tool when one of their modules does. A new sub-module joins the preset that has the rest of its module.
 
 ### Modules
 
@@ -149,7 +149,7 @@ The keyed forms (`t_`, `m_`) and the plain words select the same thing. Use the 
 
 - **Components add up.** `/mcp/core/video` serves the tools of `core` and the tools of `video`.
 - **One selecting item per component.** A component holds at most one preset, module or tool. `/mcp/core,video` is an error; write `/mcp/core/video`.
-- **Names are forgiving.** Matching a preset, module or tool ignores case, `_` and `-`: `Asset_Management`, `asset-management` and `assetManagement` are one preset, and `op_upload_asset` and `op_uploadAsset` are `upload-asset`.
+- **Names are forgiving.** Matching a preset, module, tool, parameter, flag or value ignores case, `_` and `-`: `Asset_Management`, `asset-management` and `assetManagement` are one preset, `op_uploadAsset` is `upload-asset`, and `fl_inlineSchemas` is `fl_inline_schemas`.
 - **Unknown names are errors.** A typo returns HTTP 400 with the list of valid names, not a silently smaller tool list.
 - **No selection means `default`.** Excludes, flags, formats and qualities alone do not replace the default: `/mcp/readonly` is the read-only part of `default`.
 - **Listed wins.** A tool that one component lists and another serves dynamically is listed: `/mcp/default/video` lists `core` and `video`, and leaves the rest to the dynamic tools.
@@ -214,7 +214,7 @@ If the flag is given more than once, the last level wins.
    `quality` (`max`, `auto:best`, `auto:good`, `auto:eco`) sets how much is returned for that entry of that call. Without it, `parameters` are returned in full, a dynamic tool at its own [level](#definition-quality), and a listed tool one step above the list: at `eco` when it is listed at `low`, at `good` when it is listed at `eco`, and in full otherwise.
 3. The executor with `name` and `arguments`.
 
-The server's instructions tell the model to follow these steps. `describe-tool` and the executors also take a tool name in another style (`asset_rename`, `assetRename`) or with a client's prefix (`mcp__cld__asset-rename`).
+The server's instructions tell the model to follow these steps. `search-tools`, `describe-tool` and the executors also take a tool name in another style (`asset_rename`, `assetRename`) or with a client's prefix (`mcp__cld__asset-rename`).
 
 ### Mixing listed and dynamic tools
 
@@ -235,7 +235,7 @@ With `inline_schemas`, the best results of a search that has terms include their
 | Flag | Results with a schema |
 |---|---|
 | `fl_inline_schemas` | The first 5 |
-| `fl_inline_schemas:3` | The first 3; any whole number from 1 |
+| `fl_inline_schemas:3` | The first 3; any whole number from 1 to 9999 |
 | `fl_inline_schemas:all` | Every result |
 
 The schemas follow the tool's [quality](#definition-quality). Use `all` with specific search terms or with `q_auto:eco`: a vague search over every tool can return about 100,000 tokens of full schemas. If the flag is given more than once, the last one wins.
@@ -276,7 +276,7 @@ The rest of a description can hold warnings, required steps and syntax, for exam
 
 The names follow [`q_auto` for images](https://cloudinary.com/documentation/image_optimization#automatic_quality_selection_q_auto), but here `q_` shortens tool definitions only; it does not change any image or video. `q_max` exists only here.
 
-`q_auto` never changes what a tool can do. Calls are checked against the complete definition, so a parameter the model was not shown still works. The model reads the rest with [`describe-tool`](#how-a-model-uses-it), which is listed whenever a listed tool is shortened. A shortened tool refuses a parameter it does not have and answers with the valid names. A client that sends only the parameters it was shown needs `q_auto` or a higher level for listed tools.
+`q_auto` never changes what a tool can do. Calls are checked against the complete definition, so a parameter the model was not shown still works. The model reads the rest with [`describe-tool`](#how-a-model-uses-it), which is listed whenever a listed tool is shortened (at `fl_dynamic:1` it is `cloudinary` with the action `describe`). A shortened tool refuses a parameter it does not have and answers with the valid names. A client that sends only the parameters it was shown needs `q_auto` or a higher level for listed tools.
 
 ### Where it applies
 
@@ -452,7 +452,7 @@ On the command line, write excludes with `x_`, not with a minus sign: a value th
 - The `default` preset adapts to the limit: its dynamic part is served at a level the limit allows (the first one named, when level 2 is not among them), and left out when the limit allows no dynamic level. A dynamic flag in the request itself does not adapt; it gets `mode_not_available`.
 - A limit does not turn dynamic mode on. It only allows it. Use `--mode dynamic` to force it.
 - Dynamic mode is not served when the limit removes all of its tools.
-- A limit cannot set an output format or a quality.
+- A limit cannot set an output format, a quality or a value for `inline_schemas`.
 - An invalid or empty limit stops the server at start-up.
 
 In a client configuration:

@@ -4,7 +4,7 @@
 
 import { mcpInputSchema } from "../shared.js";
 import type { CatalogEntry } from "./catalog.js";
-import { normalize } from "./names.js";
+import { nameKey } from "./names.js";
 
 export type JsonSchema = Record<string, unknown>;
 
@@ -242,12 +242,12 @@ export function parametersOf(entry: CatalogEntry): Parameter[] {
 // Finds a parameter by its name or its path, with or without the wrapper; a name can match in two places.
 // The name of a wrapper finds everything in it.
 export function findParameters(parameters: Parameter[], name: string): Parameter[] {
-  const wanted = normalize(name);
+  const wanted = nameKey(name);
   return parameters.filter((p) =>
     [
       p.name,
       p.path,
       ...(p.wrapper ? [p.wrapper, p.wrapper.replace("[]", ""), `${p.wrapper}.${p.name}`] : []),
-    ].some((known) => normalize(known) === wanted)
+    ].some((known) => nameKey(known) === wanted)
   );
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   type BuilderState,
   buildPath,
+  LEVELS,
   QUALITIES,
   resolve,
   type SelectionManifest,
@@ -11,9 +12,10 @@ import { ToolCatalog } from "../../src/mcp-server/selection/catalog.ts";
 import { buildManifest } from "../../src/mcp-server/selection/manifest.ts";
 import fixture from "./builder-fixture.json";
 
+const catalog = ToolCatalog.load();
 // Through JSON, as a page receives it.
 const manifest: SelectionManifest = JSON.parse(
-  JSON.stringify(buildManifest(ToolCatalog.load(), "0.0.0")),
+  JSON.stringify(buildManifest(catalog, "0.0.0")),
 );
 const names = manifest.tools.map((t) => t.name);
 
@@ -53,7 +55,7 @@ describe("buildPath", () => {
     expect(fixture.names).toEqual(names);
   });
 
-  describe("matches the prototype on fixed selections", () => {
+  describe("writes the expected path for fixed selections", () => {
     for (const c of fixture.fixed) {
       test(c.input, () => {
         const built = buildPath(manifest, unpack(c.state));
@@ -64,7 +66,7 @@ describe("buildPath", () => {
     }
   });
 
-  test("matches the prototype on random module-shaped states", () => {
+  test("writes the expected path for random module-shaped states", () => {
     for (const c of fixture.random) {
       const built = buildPath(manifest, unpack(c.state));
       expect(built.path).toBe(c.path);
@@ -94,6 +96,19 @@ describe("buildPath", () => {
   test("a module at the level of every tool is written without its own q_", () => {
     const path = "/mcp/video/collections/q_auto:eco";
     expect(buildPath(manifest, { ...stateOf(manifest, path), qualities: {} }).path).toBe(path);
+  });
+
+  test("no levels and an empty list of levels give the same path", () => {
+    for (const path of ["/mcp", "/mcp/core,-op_upload-asset", "/mcp/video/collections", "/mcp/core/video,fl_dynamic"]) {
+      const state: BuilderState = { ...stateOf(manifest, path), quality: "max" };
+      expect(buildPath(manifest, { ...state, qualities: {} }).path).toBe(buildPath(manifest, { ...state, qualities: undefined }).path);
+    }
+  });
+
+  test("a parameter in full needs no component once its tool is in full", () => {
+    const state = stateOf(manifest, "/mcp/core/op_search-assets.expression,q_max/q_auto:eco");
+    const built = buildPath(manifest, { ...state, quality: "max", qualities: { "search-assets": { level: "max", parameters: { expression: "max" } } } });
+    expect([built.path, built.verified]).toEqual(["/mcp/core", true]);
   });
 
   describe("a pasted path keeps every q_", () => {
@@ -155,6 +170,24 @@ describe("buildPath", () => {
         expect(new Set(r.named)).toEqual(new Set(resolve(manifest, ["/mcp", "/mcp/core", "/mcp/all", "/mcp/all/readonly"][i % 4]!).named));
         for (const n of r.tools) expect(r.quality?.[n]?.level ?? "max").toBe(state.qualities[n]?.level ?? state.quality);
         expect(built.comps.length).toBeLessThan(12);
+      }
+    }, 30000);
+
+    test("random levels of parameters", () => {
+      let seed = 5;
+      const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+      const withParameters = names.filter((n) => catalog.parameterNames(n).length > 0);
+      for (let i = 0; i < 60; i++) {
+        const state = stateOf(manifest, ["/mcp", "/mcp/core/video,fl_dynamic", "/mcp/all/-m_analysis", "/mcp/all/readonly"][i % 4]!);
+        state.quality = QUALITIES[next(QUALITIES.length)]!;
+        state.qualities = Object.fromEntries(Array.from({ length: 1 + next(5) }, () => {
+          const name = withParameters[next(withParameters.length)]!, known = catalog.parameterNames(name);
+          const level = next(2) ? state.quality! : QUALITIES[next(QUALITIES.length)]!;
+          return [name, { level, parameters: { [known[next(known.length)]!]: LEVELS[next(LEVELS.length)]! } }];
+        }));
+        const built = buildPath(manifest, state);
+        expect(built.verified).toBe(true);
+        expect(buildPath(manifest, stateOf(manifest, built.path)).path).toBe(built.path);
       }
     }, 30000);
 
@@ -234,6 +267,12 @@ describe("stateOf", () => {
       expect({ ...s, preset: undefined, listed: 0, demand: 0 }).toEqual({ ...want, preset: undefined, listed: 0, demand: 0 });
     });
   }
+
+  test("a filter or a preset in any name style is recognized", () => {
+    expect(stateOf(manifest, "/mcp/core/read-only").readonly).toBe(true);
+    expect(stateOf(manifest, "/mcp/core/-Destructive").noDestructive).toBe(true);
+    expect(stateOf(manifest, "/mcp/assetManagement").preset).toBe("asset-management");
+  });
 
   test("throws on a path the parser rejects", () => {
     expect(() => stateOf(manifest, "/mcp/no-such-thing")).toThrow();

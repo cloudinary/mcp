@@ -40,7 +40,7 @@ export function trimSdkCode(
     let end = i;
     while (parts[end]?.tag || (end > i && parts[end]?.lines.join("").trim() === "")) end++;
     const run = parts.slice(i, end).filter((part) => part.tag);
-    if (run.length < 2) {
+    if (new Set(run.map((part) => part.tag)).size < 2) {
       lines.push(...parts[i]!.lines);
       i++;
       continue;

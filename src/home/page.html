@@ -213,7 +213,7 @@
   .legend .sepr { width: 1px; background: var(--line-2); }
   /* Levels of a definition: steps for every tool or one tool, small bars in a tool's row. */
   .steps-title { margin: 14px 0 8px; font-size: 13px; font-weight: 600; }
-  .steps { position: relative; display: flex; align-items: flex-end; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .steps[data-steps] { position: relative; display: flex; align-items: flex-end; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   .step { flex: 1; min-width: 0; padding: 0 3px; text-align: center; font-size: 12px; line-height: 18px; color: var(--text-2); }
   .step small { display: block; font-size: 12px; font-variant-numeric: tabular-nums; }
   .step .bar { display: flex; flex-direction: column-reverse; margin-bottom: 4px; border-radius: 4px 4px 0 0; overflow: hidden; background: var(--brand); opacity: .25; transition: opacity .15s; }
