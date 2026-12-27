@@ -74,7 +74,7 @@ describe("buildPath", () => {
       expect(built.path).toBe(c.path);
       expect(built.verified).toBe(true);
     }
-  });
+  }, 30000);
 
   test("the flags of the whole selection share one component", () => {
     const state = { ...stateOf(manifest, "/mcp/core"), inline: true, outs: true, public: true };
@@ -200,6 +200,41 @@ describe("buildPath", () => {
       }
     }, 30000);
   });
+
+  test("random tools, levels and parameters come back from their path", () => {
+    let seed = 29;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const pick = <T>(list: readonly T[]) => list[next(list.length)]!;
+    const starts = ["/mcp", ...Object.keys(manifest.presets).map((p) => `/mcp/${p}`)];
+    const groups = Object.values(manifest.modules).flatMap((subs) => [Object.values(subs).flat(), ...Object.values(subs)]);
+    for (let i = 0; i < 60; i++) {
+      const state = stateOf(manifest, pick(starts));
+      for (const n of pick(groups)) {
+        state.listed.delete(n);
+        state.demand.delete(n);
+        pick([state.listed, state.demand]).add(n);
+      }
+      state.quality = pick(QUALITIES);
+      const level = pick(QUALITIES);
+      state.qualities = Object.fromEntries(pick(groups).map((n) => {
+        const known = catalog.parameterNames(n);
+        return [n, { level, ...(known.length && next(2) ? { parameters: { [pick(known)]: pick(LEVELS) } } : {}) }];
+      }));
+      const { path } = buildPath(manifest, state);
+      const r = resolve(manifest, path);
+      expect(sorted(r.named)).toEqual(sorted(state.listed));
+      expect(sorted(r.dynamic)).toEqual(sorted(state.demand));
+      for (const n of r.tools) {
+        const { level: wanted, parameters = {} } = state.qualities[n] ?? { level: state.quality };
+        const served = r.quality?.[n] ?? { level: "max" };
+        expect(served.level).toBe(wanted);
+        // A parameter in full is no setting on a tool in full.
+        const own = Object.entries(parameters).filter(([, q]) => q !== "max" || wanted !== "max");
+        expect(served.parameters ?? {}).toEqual(Object.fromEntries(own));
+      }
+      expect(buildPath(manifest, stateOf(manifest, path)).path).toBe(path);
+    }
+  }, 30000);
 
   test("public alone, and absent when off", () => {
     expect(buildPath(manifest, { ...stateOf(manifest, "/mcp/core"), public: true }).path).toBe("/mcp/core/fl_public");

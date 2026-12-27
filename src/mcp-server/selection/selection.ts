@@ -390,7 +390,15 @@ export function sharedQuality(
     const group = groupOf(name);
     groups.set(group, [...(groups.get(group) ?? []), qualityFor(quality, name).level]);
   }
-  const shared = mostCommon([...groups.values()].map(mostCommon));
+  return relativeQuality(tools, quality, mostCommon([...groups.values()].map(mostCommon)));
+}
+
+// Splits the levels of some tools into a shared one and the tools that differ from it.
+export function relativeQuality(
+  tools: string[],
+  quality: Record<string, ToolQuality> | undefined,
+  shared: Quality,
+): SharedQuality {
   const own = tools.map((name) => [name, qualityFor(quality, name)] as const)
     .filter(([, q]) => q.level !== shared || q.parameters);
   return { quality: shared, qualities: Object.fromEntries(own) };

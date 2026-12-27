@@ -15,6 +15,7 @@ import {
   qualityText,
   qualityValue,
   readToken,
+  relativeQuality,
   type ResolvedSelection,
   type SharedQuality,
   sharedQuality,
@@ -514,6 +515,11 @@ export function stateOf(manifest: SelectionManifest, path: string): BuilderState
   const [only, ...others] = parse(bare).url.filter((c) => c.action);
   const word = only && others.length === 0 && !query && only.excludes.length === 0 && !only.dynamic ? only.action!.value : "";
   const preset = contextOf(manifest).presetNames.find((p) => nameKey(p) === nameKey(word));
+  // The level the path sets for the whole selection, when a tool has it.
+  const whole = parse(bare).settings.qualities.at(-1);
+  const levels = whole && r.tools.some((n) => qualityFor(r.quality, n).level === whole)
+    ? relativeQuality(r.tools, r.quality, whole)
+    : qualityByModule(manifest, r.tools, r.quality);
   return {
     ...(preset ? { preset } : {}),
     listed: new Set(r.named),
@@ -525,6 +531,6 @@ export function stateOf(manifest: SelectionManifest, path: string): BuilderState
     inline: r.inlineSchemas === DEFAULT_INLINE_SCHEMAS || (r.inlineSchemas ?? false),
     outs: r.features.includes("output_schemas"),
     ...(r.public ? { public: true } : {}),
-    ...qualityByModule(manifest, r.tools, r.quality),
+    ...levels,
   };
 }
