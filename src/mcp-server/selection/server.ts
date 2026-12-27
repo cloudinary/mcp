@@ -13,10 +13,13 @@ import * as z from "zod";
 import { buildAnnotationFilter } from "../tools.js";
 import { type CatalogEntry, ToolCatalog } from "./catalog.js";
 import {
+  describeCall,
   dynamicInstructions,
   isPublicDynamicCall,
   executorName,
+  registerDescribeTool,
   registerDynamicMode,
+  shortListInstructions,
 } from "./dynamic.js";
 import { CONFIGURE_TOOL, mcpConfigOf, withMcpConfig } from "./configure.js";
 import {
@@ -37,9 +40,10 @@ import {
 } from "./generated.js";
 import { declareOutputSchemas, withStructuredContent } from "./output.js";
 import { Policy, type PolicyOptions } from "./policy.js";
+import { showListedTools } from "./quality.js";
 import {
+  DEFAULT_DYNAMIC_LEVEL,
   type DynamicLevel,
-  INLINE_SCHEMAS_FLAG,
   type Mode,
   OUTPUT_SCHEMAS_FLAG,
   type ResolvedSelection,
@@ -150,9 +154,14 @@ export function createServerForRequest(
   policy: Policy = createPolicy(deps),
 ) {
   const resolved = resolveSelection(req, policy);
-  const { mode, level, named, dynamic, format, features } = resolved;
+  const { mode, level, named, dynamic, format, features, quality } = resolved;
   const config = mcpConfigOf(req, resolved);
   const outputSchemas = features.includes(OUTPUT_SCHEMAS_FLAG);
+  const catalog = ToolCatalog.load();
+  const entriesOf = (names: string[]) =>
+    names.map((name) => catalog.get(name)).filter((e): e is CatalogEntry => e !== undefined);
+  const listed = entriesOf(named);
+  const shortList = quality !== undefined && named.some((name) => quality[name]);
   // The policy has already applied the server's own tool list and dynamic option.
   const selected: ServerDeps = {
     ...deps,
@@ -179,26 +188,34 @@ export function createServerForRequest(
     }, async (args) => describeMcpTool(args.tool));
   };
   if (mode === "named") {
-    const created = createServer(selected);
+    const created = createServer(
+      shortList
+        ? { ...selected, instructions: `${shortListInstructions(DEFAULT_DYNAMIC_LEVEL)}\n\n${instructions}` }
+        : selected,
+    );
     registerDescribe(created.server);
     if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
+    showListedTools(created.server, listed, quality, describeCall(DEFAULT_DYNAMIC_LEVEL));
+    if (shortList) {
+      registerDescribeTool(created.server, [], { listed, quality });
+    }
     return created;
   }
 
   const created = createServer({
     ...selected,
-    instructions: `${
-      dynamicInstructions(level, named.length > 0)
-    }\n\n${instructions}`,
+    instructions: [
+      dynamicInstructions(level, named.length > 0),
+      ...(shortList ? [shortListInstructions(level)] : []),
+      instructions,
+    ].join("\n\n"),
   });
-  const catalog = ToolCatalog.load();
-  const entries = dynamic
-    .map((name) => catalog.get(name))
-    .filter((e): e is CatalogEntry => e !== undefined)
+  const entries = entriesOf(dynamic)
     .map((e) => ({ ...e, def: withFormat(withMcpConfig(e.def, config), format) }));
   registerDescribe(created.server);
   // The listed tools are registered before the dynamic ones, which declare no output schema.
   if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
+  showListedTools(created.server, listed, quality, describeCall(level));
   // What the apps need: how to call each served tool, and the app tools each executor runs.
   const enabledApps = new Set(deps.mcpApps ?? []);
   const routing: AppRouting = {
@@ -221,9 +238,11 @@ export function createServerForRequest(
   setAppRouting(created.server, routing);
   registerDynamicMode(created.server, entries, created.getClient, {
     level,
-    inlineSchemas: features.includes(INLINE_SCHEMAS_FLAG),
+    inlineSchemas: resolved.inlineSchemas,
     appUriOf: (executor) => routing.routers[executor] ? routerUri(executor) : undefined,
     hidden,
+    listed,
+    quality,
   });
   return created;
 }

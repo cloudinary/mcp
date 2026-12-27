@@ -5,8 +5,10 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { type AnyToolDefinition, type CatalogEntry, ToolCatalog } from "./catalog.js";
-import { inputSchemaOf } from "./dynamic.js";
+import { inputSchemaOf } from "./parameters.js";
 import { outputSchemaOf } from "./output.js";
+import { definitionOf } from "./quality.js";
+import { FULL } from "./selection.js";
 
 export const DESCRIBE_MCP_TOOL = "describe-mcp-tool";
 
@@ -34,7 +36,7 @@ export function describeMcpTool(name: string): CallToolResult {
   }
   const definition = {
     name: entry.def.name,
-    description: entry.def.description,
+    description: definitionOf(entry, FULL).description,
     annotations: entry.def.annotations ?? {},
     inputSchema: inputSchemaOf(entry) ?? { type: "object", properties: {} },
     ...(outputSchemaOf(entry.def.name) ? { outputSchema: outputSchemaOf(entry.def.name) } : {}),

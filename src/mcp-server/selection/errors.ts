@@ -9,6 +9,7 @@ export type SelectionErrorCode =
   | "unknown_tool"
   | "unknown_exclude"
   | "unknown_flag"
+  | "unknown_parameter"
   | "invalid_component"
   | "invalid_value"
   | "multiple_actions"

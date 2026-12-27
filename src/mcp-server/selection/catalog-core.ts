@@ -9,7 +9,7 @@ import {
   PRESETS,
   PUBLIC_TOOLS,
 } from "./groups.js";
-import { isReservedName, normalize } from "./names.js";
+import { isReservedName, nameKey } from "./names.js";
 
 export type Tier = "read" | "write" | "destructive";
 
@@ -17,6 +17,8 @@ export type Tier = "read" | "write" | "destructive";
 export type ToolInfo = {
   name: string;
   annotations: { readOnlyHint?: boolean; destructiveHint?: boolean };
+  // Names of its parameters, when the definition does not carry an input schema.
+  parameters?: string[];
 };
 
 export type Entry<D extends ToolInfo = ToolInfo> = {
@@ -31,11 +33,11 @@ export type Entry<D extends ToolInfo = ToolInfo> = {
 function indexNames(kind: string, names: string[]): Map<string, string> {
   const index = new Map<string, string>();
   for (const name of names) {
-    const other = index.get(normalize(name));
+    const other = index.get(nameKey(name));
     if (other !== undefined) {
       throw new Error(`${kind} names "${name}" and "${other}" are read as the same name`);
     }
-    index.set(normalize(name), name);
+    index.set(nameKey(name), name);
   }
   return index;
 }
@@ -104,6 +106,7 @@ export class Catalog<D extends ToolInfo = ToolInfo> {
     // A preset and a module may have the same name.
     this.presetIndex = indexNames("Preset", this.presets);
     this.moduleIndex = indexNames("Module", this.modules);
+    this.subModuleIndex = indexNames("Sub-module", this.subModules);
     const reserved = [...this.presets, ...this.modules].filter(isReservedName);
     if (reserved.length > 0) {
       throw new Error(`Reserved group names: ${reserved.join(", ")}`);
@@ -124,6 +127,7 @@ export class Catalog<D extends ToolInfo = ToolInfo> {
 
   private readonly presetIndex: Map<string, string>;
   private readonly moduleIndex: Map<string, string>;
+  private readonly subModuleIndex: Map<string, string>;
   private readonly toolIndex: Map<string, string>;
 
   // Whether the tool runs without credentials.
@@ -133,22 +137,21 @@ export class Catalog<D extends ToolInfo = ToolInfo> {
 
   // Returns the current name of a tool given its name or an old alias.
   findTool(name: string): string | undefined {
-    const found = this.toolIndex.get(normalize(name));
+    const found = this.toolIndex.get(nameKey(name));
     return found === undefined ? undefined : this.aliases[found] ?? found;
   }
 
   findPreset(name: string): string | undefined {
-    return this.presetIndex.get(normalize(name));
+    return this.presetIndex.get(nameKey(name));
   }
 
   findModule(name: string): string | undefined {
-    return this.moduleIndex.get(normalize(name));
+    return this.moduleIndex.get(nameKey(name));
   }
 
   // Takes a sub-module qualified as "module:sub-module".
   findSubModule(name: string): string | undefined {
-    const wanted = normalize(name);
-    return this.subModules.find((subModule) => normalize(subModule) === wanted);
+    return this.subModuleIndex.get(nameKey(name));
   }
 
   // Returns a preset's tool names, or its selection in the path syntax.
@@ -160,6 +163,10 @@ export class Catalog<D extends ToolInfo = ToolInfo> {
 
   get(name: string): Entry<D> | undefined {
     return this.entries.get(name);
+  }
+
+  parameterNames(tool: string): string[] {
+    return this.get(tool)?.def.parameters ?? [];
   }
 
   get toolNames(): string[] {

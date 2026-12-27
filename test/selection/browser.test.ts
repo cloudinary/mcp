@@ -38,8 +38,10 @@ const onServer = ([url, headers = {}]: Case) =>
       .resolve(catalog)
   );
 
-// Every server URL written in the guide, valid or not.
-const guide = await readFile("TOOL_SELECTION.md", "utf8");
+// Every server URL written in the guides, valid or not.
+const guide = (await Promise.all(
+  ["TOOL_SELECTION.md", "DEFINITION_QUALITY.md"].map((file) => readFile(file, "utf8")),
+)).join("\n");
 const documented: Case[] = [
   ...new Set(
     [...guide.matchAll(/(?<![\w.:])\/mcp(?:[/?][^\s`|)]*)?/g)].map((m) => m[0]),

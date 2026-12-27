@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { resolve, type SelectionManifest } from "../../src/mcp-server/selection/browser.ts";
 import { ToolCatalog } from "../../src/mcp-server/selection/catalog.ts";
 import { SelectionError } from "../../src/mcp-server/selection/errors.ts";
-import { MODULES, PRESETS } from "../../src/mcp-server/selection/groups.ts";
+import { ESSENTIAL_TOOLS, MODULES, PRESETS } from "../../src/mcp-server/selection/groups.ts";
+import { buildManifest } from "../../src/mcp-server/selection/manifest.ts";
 import { createPolicy } from "../../src/mcp-server/selection/server.ts";
 import {
   presetTools,
@@ -64,6 +66,26 @@ describe("presets", () => {
     });
   }
 
+  test("a new sub-module joins the preset that has the rest of its module", () => {
+    const manifest: SelectionManifest = structuredClone(buildManifest(catalog, "0.0.0"));
+    for (const [module, subModules] of Object.entries(manifest.modules)) {
+      subModules["new"] = [`new-${module}`];
+      manifest.tools.push({ ...manifest.tools[0]!, name: `new-${module}`, module, subModule: `${module}:new` });
+    }
+    const gained = Object.fromEntries(Object.keys(EXISTING).map((preset) => [
+      preset,
+      resolve(manifest, `/mcp/t_${preset}`).tools.filter((name) => name.startsWith("new-")).sort(),
+    ]));
+    expect(gained).toEqual({
+      "asset-management": ["new-assets", "new-collections", "new-transformations"],
+      "environment-config": ["new-settings"],
+      "structured-metadata": ["new-structured-metadata"],
+      analysis: ["new-analysis"],
+      "media-generation": ["new-generation"],
+      video: ["new-video"],
+    });
+  });
+
   const split = (selection: string) => {
     const { mode, named, dynamic } = Selection.parse(selection).resolve(catalog);
     return { mode, named: sorted(named), dynamic: sorted(dynamic) };
@@ -82,6 +104,14 @@ describe("presets", () => {
     expect(served.dynamic).toEqual(without(tools("t_all"), served.named));
     expect(served.dynamic.length).toBe(87);
     expect(split("")).toEqual(served);
+  });
+
+  test("essentials lists the most used tools and serves every other tool dynamically", () => {
+    const served = split("t_essentials");
+    expect(served.mode).toBe("dynamic");
+    expect(served.named).toEqual(sorted(ESSENTIAL_TOOLS));
+    expect(served.named.length).toBe(21);
+    expect(served.dynamic).toEqual(without(tools("t_all"), served.named));
   });
 
   test("claude is default without the generation module", () => {

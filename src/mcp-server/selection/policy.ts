@@ -9,10 +9,13 @@ import { SelectionError } from "./errors.js";
 import {
   DYNAMIC_LEVELS,
   type DynamicLevel,
-  featureFlag,
+  INLINE_SCHEMAS_FLAG,
+  inlineSchemasOf,
+  parseFeatures,
   PUBLIC_FLAG,
   type ResolvedSelection,
   Selection,
+  type Settings,
 } from "./selection.js";
 
 export type PolicyOptions = {
@@ -39,7 +42,7 @@ export class Policy {
   // Undefined when every flag may be used.
   private readonly flags: Set<string> | undefined;
   private readonly levels: Set<DynamicLevel>;
-  private readonly features: string[];
+  private readonly features: Settings;
   private readonly forcedLevel: DynamicLevel | undefined;
   // Selection served when there is no request; undefined serves every allowed tool.
   readonly select: string | undefined;
@@ -59,11 +62,26 @@ export class Policy {
     }
     this.select = options.select?.trim();
     const limit = Selection.parse(options.limit ?? "");
+    if (
+      limit.settings.qualities.length > 0 || limit.settings.parameterQualities.length > 0
+      || limit.url.some((c) => c.quality)
+    ) {
+      throw new SelectionError(
+        "invalid_component",
+        "A limit cannot set the quality of tool definitions.",
+      );
+    }
     const { flags, levels, anyLevel, formats } = limit.settings;
     if (formats.length > 0) {
       throw new SelectionError(
         "invalid_component",
         "A limit cannot set the output format.",
+      );
+    }
+    if (limit.settings.inlineSchemas.some((value) => value !== undefined)) {
+      throw new SelectionError(
+        "invalid_component",
+        `A limit cannot set a value for ${INLINE_SCHEMAS_FLAG}.`,
       );
     }
 
@@ -91,7 +109,7 @@ export class Policy {
       : undefined;
     // A dynamic flag without a level allows every level.
     this.levels = new Set(anyLevel ? DYNAMIC_LEVELS : levels);
-    this.features = (options.features ?? []).map(featureFlag);
+    this.features = parseFeatures(options.features ?? []);
     this.forcedLevel = options.forcedLevel;
   }
 
@@ -113,6 +131,10 @@ export class Policy {
       : requested.mode === "dynamic" && dynamic.length === 0
       ? "named"
       : requested.mode;
+    // A number in the request wins over the operator's, which wins over the default.
+    const asked = this.allows(INLINE_SCHEMAS_FLAG) ? requested.inlineSchemas : undefined;
+    const forced = inlineSchemasOf(this.features).inlineSchemas;
+    const inlineSchemas = requested.bareInlineSchemas ? forced ?? asked : asked ?? forced;
 
     return {
       mode,
@@ -122,7 +144,9 @@ export class Policy {
       dynamic,
       public: requested.public && this.allows(PUBLIC_FLAG),
       format: requested.format,
-      features: [...new Set([...features, ...this.features])],
+      features: [...new Set([...features, ...this.features.flags])],
+      ...(inlineSchemas !== undefined ? { inlineSchemas } : {}),
+      ...(requested.quality ? { quality: requested.quality } : {}),
     };
   }
 

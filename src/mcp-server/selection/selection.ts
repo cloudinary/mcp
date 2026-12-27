@@ -15,7 +15,7 @@ import {
   EXCLUDE_SIGN,
   KEY_PATTERN,
   KEYS,
-  normalize,
+  nameKey,
   READONLY_WORD,
   TIERS,
 } from "./names.js";
@@ -26,6 +26,58 @@ export type Mode = "named" | "dynamic" | "code";
 export type DynamicLevel = 1 | 2 | 3;
 
 export type Format = "json" | "csv" | "auto";
+
+// How much of a tool or parameter definition is shown, from least to most.
+export const LEVELS = ["low", "eco", "good", "best", "max"] as const;
+export type Level = typeof LEVELS[number];
+const DESCRIPTION = ":description";
+// A level, or a level with the complete tool description.
+export type Quality = Level | `${Exclude<Level, "max">}${typeof DESCRIPTION}`;
+export const levelOf = (q: Quality): Level => q.split(":")[0] as Level;
+export const hasDescription = (q: Quality): boolean => q.endsWith(DESCRIPTION);
+export const qualityOf = (level: Level, description: boolean): Quality =>
+  description && level !== "max" ? `${level}${DESCRIPTION}` : level;
+export const QUALITIES: Quality[] = LEVELS.flatMap((level) => [...new Set([level, qualityOf(level, true)])]);
+
+export type ToolQuality = {
+  level: Quality;
+  // Parameters with a level of their own, by name.
+  parameters?: Record<string, Level>;
+};
+
+export const FULL: ToolQuality = { level: "max" };
+
+// The quality of a tool; one with none of its own is shown in full.
+export function qualityFor(quality: Record<string, ToolQuality> | undefined, name: string): ToolQuality {
+  return quality && Object.hasOwn(quality, name) ? quality[name]! : FULL;
+}
+
+// The quality a tool is described at: at low, its search result already says as much.
+// A listed tool is described with more than the tool list shows.
+export function describedQuality(quality: ToolQuality, listed = false): ToolQuality {
+  const at = (level: Level) => ({ ...quality, level: qualityOf(level, hasDescription(quality.level)) });
+  const level = levelOf(quality.level);
+  if (level === "low") return at("eco");
+  if (!listed) return quality;
+  return level === "eco" ? at("good") : FULL;
+}
+
+const LEVEL_TEXT: Record<Level, string> = {
+  max: "complete",
+  best: "every parameter, with the first sentence of its text",
+  good: "every parameter, with a sentence only where the model writes free text",
+  eco: "mandatory and common parameters",
+  low: "name and summary",
+};
+
+// Says what a definition at a quality has.
+export function qualityText(q: Quality): string {
+  if (!hasDescription(q)) return LEVEL_TEXT[levelOf(q)];
+  return levelOf(q) === "low" ? "name and complete description" : `complete description, and ${LEVEL_TEXT[levelOf(q)]}`;
+}
+
+// How many of the best search results carry their input schema.
+export type InlineSchemas = number | "all";
 
 export type Action = {
   // A word is a preset or a module, decided when it is resolved.
@@ -39,6 +91,15 @@ export type Component = {
   // Serve this component's tools through the dynamic tools.
   // Kept per component so one selection can list some tools and search the rest.
   dynamic?: boolean;
+  // How much of this component's tool definitions is shown.
+  quality?: Quality;
+};
+
+// The level of one parameter; it selects no tool.
+export type ParameterQuality = {
+  tool: string;
+  parameter: string;
+  quality: Level;
 };
 
 // What a request asks for besides tools, each list in the order given.
@@ -49,6 +110,11 @@ export type Settings = {
   // default level; a limit reads it as "every level is allowed".
   anyLevel?: boolean;
   formats: Format[];
+  // One for each inline schemas flag; undefined when it was given without a value.
+  inlineSchemas: (InlineSchemas | undefined)[];
+  // Levels of the whole selection.
+  qualities: Quality[];
+  parameterQualities: ParameterQuality[];
 };
 
 export type ResolvedSelection = {
@@ -70,6 +136,12 @@ export type ResolvedSelection = {
   // Output format of the tools that return a list.
   format: Format;
   features: string[];
+  // Set when the inline schemas flag is on.
+  inlineSchemas?: InlineSchemas;
+  // True when the request gives no number of inline schemas.
+  bareInlineSchemas?: boolean;
+  // The served tools whose definition is not shown in full.
+  quality?: Record<string, ToolQuality>;
 };
 
 type Resolved = {
@@ -102,6 +174,30 @@ export const DYNAMIC_LEVELS: DynamicLevel[] = [1, 2, 3];
 export const DEFAULT_DYNAMIC_LEVEL: DynamicLevel = 2;
 export const FORMATS: Format[] = ["json", "csv", "auto"];
 const DEFAULT_FORMAT: Format = "json";
+const DEFAULT_QUALITY: Quality = "max";
+// What a bare q_auto means.
+const DEFAULT_AUTO_QUALITY: Level = "good";
+const AUTO_QUALITY = "auto";
+const LEVEL_VALUES = [
+  "max",
+  AUTO_QUALITY,
+  ...[...LEVELS].reverse().filter((q) => q !== "max").map((q) => `${AUTO_QUALITY}:${q}`),
+];
+export const QUALITY_VALUES = [
+  ...LEVEL_VALUES,
+  ...LEVEL_VALUES.filter((value) => value !== "max").map((value) => value + DESCRIPTION),
+];
+
+// Returns the value of a q_ item or ?quality= for a level.
+export function qualityValue(q: Quality): string {
+  if (q === DEFAULT_QUALITY) return q;
+  const level = levelOf(q);
+  return (level === DEFAULT_AUTO_QUALITY ? AUTO_QUALITY : `${AUTO_QUALITY}:${level}`)
+    + (hasDescription(q) ? DESCRIPTION : "");
+}
+
+export const DEFAULT_INLINE_SCHEMAS = 5;
+const ALL_RESULTS = "all";
 
 const ACTION_KINDS: Record<string, Action["kind"]> = {
   m: "module",
@@ -190,7 +286,61 @@ export class Selection {
       public: flags.has(PUBLIC_FLAG),
       format: this.settings.formats.at(-1) ?? DEFAULT_FORMAT,
       features: FEATURE_FLAGS.filter((flag) => flags.has(flag)),
+      ...inlineSchemasOf(this.settings),
+      bareInlineSchemas: this.settings.inlineSchemas.at(-1) === undefined,
+      ...this.toolQualities(catalog, tools),
     };
+  }
+
+  // Resolves the level of each tool: a parameter's or tool's own level, then the
+  // one of the last preset or module that selects it, then the one of the whole
+  // selection. At the same step a header wins over the URL.
+  private toolQualities(
+    catalog: Catalog,
+    tools: string[],
+  ): Pick<ResolvedSelection, "quality"> {
+    const { qualities, parameterQualities } = this.settings;
+    const fallback = qualities.at(-1) ?? DEFAULT_QUALITY;
+    const isTool = (c: Component) => c.action?.kind === "tool" && c.quality;
+
+    const own = new Map<string, Quality>();
+    for (const { action, quality } of [...this.url, ...this.header].filter(isTool)) {
+      own.set(catalog.findTool(action!.value)!, quality!);
+    }
+    const parameters = new Map<string, Record<string, Level>>();
+    for (const { tool, parameter, quality } of parameterQualities) {
+      const [name, known] = findParameter(catalog, tool, parameter);
+      parameters.set(name, { ...parameters.get(name), [known]: quality });
+    }
+
+    const groupsOf = (components: Component[]) =>
+      components.filter((c) => c.action && !isTool(c))
+        .map((c) => ({ quality: c.quality, dynamic: c.dynamic, part: componentTools(c, catalog, []) }));
+    const url = groupsOf(this.url);
+    const header = groupsOf(this.header);
+    // Undefined when no component that selects the tool has a level.
+    const groupLevel = (groups: typeof url, name: string): Quality | undefined => {
+      const mine = groups.filter((g) => g.part.selected.has(name));
+      if (!mine.some((g) => g.quality)) return undefined;
+      // Listed wins over dynamic and brings its own level.
+      const listing = mine.filter((g) => !g.dynamic && g.part.named.has(name));
+      return (listing.length > 0 ? listing : mine).at(-1)!.quality ?? fallback;
+    };
+
+    const quality: Record<string, ToolQuality> = {};
+    for (const name of tools) {
+      const level = own.get(name) ?? groupLevel(header, name)
+        ?? groupLevel(url, name) ?? fallback;
+      const levels = Object.entries(parameters.get(name) ?? {})
+        // A tool shown in full already shows its parameters in full.
+        .filter(([, q]) => q !== DEFAULT_QUALITY || level !== DEFAULT_QUALITY);
+      if (level === DEFAULT_QUALITY && levels.length === 0) continue;
+      quality[name] = {
+        level,
+        ...(levels.length > 0 ? { parameters: Object.fromEntries(levels) } : {}),
+      };
+    }
+    return Object.keys(quality).length > 0 ? { quality } : {};
   }
 
   // Selects from the URL, then narrows by the headers.
@@ -218,17 +368,61 @@ export class Selection {
   }
 }
 
-// Returns the name of a feature flag, or throws if it is not one.
-export function featureFlag(name: string): string {
-  const flag = FEATURE_FLAGS.find((f) => normalize(f) === normalize(name));
-  if (!flag) {
-    throw new SelectionError(
-      "unknown_flag",
-      `Unknown feature "${name}". Valid features: ${FEATURE_FLAGS.join(", ")}`,
-      FEATURE_FLAGS,
-    );
+export type SharedQuality = {
+  // The level most of the tools, or of their groups, have.
+  quality: Quality;
+  // The tools that differ from it, or have parameters with a level of their own.
+  qualities: Record<string, ToolQuality>;
+};
+
+// Returns the most common level; the fuller one wins a tie.
+export function mostCommon(levels: Quality[]): Quality {
+  const count = (q: Quality) => levels.filter((level) => level === q).length;
+  return [...QUALITIES].reverse().reduce((a, b) => count(b) > count(a) ? b : a);
+}
+
+// Splits the levels of some tools into the most common one and the rest.
+// With groups, the level most groups have, so one large group does not decide for all.
+export function sharedQuality(
+  tools: string[],
+  quality?: Record<string, ToolQuality>,
+  groupOf: (tool: string) => string = () => "",
+): SharedQuality {
+  const groups = new Map<string, Quality[]>();
+  for (const name of tools) {
+    const group = groupOf(name);
+    groups.set(group, [...(groups.get(group) ?? []), qualityFor(quality, name).level]);
   }
-  return flag;
+  return relativeQuality(tools, quality, mostCommon([...groups.values()].map(mostCommon)));
+}
+
+// Splits the levels of some tools into a shared one and the tools that differ from it.
+export function relativeQuality(
+  tools: string[],
+  quality: Record<string, ToolQuality> | undefined,
+  shared: Quality,
+): SharedQuality {
+  const own = tools.map((name) => [name, qualityFor(quality, name)] as const)
+    .filter(([, q]) => q.level !== shared || q.parameters);
+  return { quality: shared, qualities: Object.fromEntries(own) };
+}
+
+// Reads a list of feature flags with their values, or throws if one is not a feature.
+export function parseFeatures(features: string[]): Settings {
+  const { settings } = emptyParsed();
+  for (const text of features) {
+    settings.flags.push(readFlag(text, settings, FEATURE_FLAGS));
+  }
+  return settings;
+}
+
+// Returns the inline schemas setting when its flag is on; the last one given wins.
+export function inlineSchemasOf(
+  { inlineSchemas }: Settings,
+): Pick<ResolvedSelection, "inlineSchemas"> {
+  return inlineSchemas.length > 0
+    ? { inlineSchemas: inlineSchemas.at(-1) ?? DEFAULT_INLINE_SCHEMAS }
+    : {};
 }
 
 // Returns the decoded part of the path after /mcp, or after /sse, in lower case.
@@ -250,7 +444,14 @@ function selectionPath(pathname: string): string {
 function emptyParsed(): Parsed {
   return {
     components: [],
-    settings: { flags: [], levels: [], formats: [] },
+    settings: {
+      flags: [],
+      levels: [],
+      formats: [],
+      inlineSchemas: [],
+      qualities: [],
+      parameterQualities: [],
+    },
   };
 }
 
@@ -263,6 +464,8 @@ function parseSelect(text: string): Parsed {
     if (tokens.length === 0) continue;
 
     const component: Component = { excludes: [] };
+    // "tool.parameter" of an op_ item.
+    let parameter: string | undefined;
     for (const token of tokens) {
       const [key, value] = readToken(token);
 
@@ -275,20 +478,35 @@ function parseSelect(text: string): Parsed {
       } else if (key === "f") {
         parsed.settings.formats.push(readFormat(value));
       } else if (key === "x") {
-        component.excludes.push(value);
+        component.excludes.push(readExclude(value));
+      } else if (key === "q") {
+        component.quality = readQuality(value);
       } else {
-        if (component.action) {
+        if (component.action || parameter) {
           throw new SelectionError(
             "multiple_actions",
             `"${part}" selects more than one preset, module or tool. Put each in its own component, separated by "/".`,
             KEYS,
           );
         }
+        if (key === "op" && value.includes(".")) {
+          parameter = value;
+          continue;
+        }
         // An item with no key is a plain word.
         component.action = { kind: ACTION_KINDS[key] ?? "word", value };
       }
     }
 
+    if (parameter) {
+      parsed.settings.parameterQualities.push(parameterQuality(parameter, component));
+      continue;
+    }
+    // Without an action, a level applies to the whole selection.
+    if (component.quality && !component.action) {
+      parsed.settings.qualities.push(component.quality);
+      delete component.quality;
+    }
     // Without an action, fl_dynamic applies to the whole selection.
     if (component.dynamic && !component.action) {
       parsed.settings.flags.push(DYNAMIC_FLAG);
@@ -304,16 +522,16 @@ function parseSelect(text: string): Parsed {
 
 // Splits an item into its key and value; an item with no key is a plain word.
 // A leading "-" is the readable form of x_, and "readonly" of x_write.
-function readToken(token: string): [key: string, value: string] {
+export function readToken(token: string): [key: string, value: string] {
   if (token.startsWith(EXCLUDE_SIGN) && token.length > EXCLUDE_SIGN.length) {
     return ["x", token.slice(EXCLUDE_SIGN.length)];
   }
   const match = KEY_PATTERN.exec(token);
   if (match?.[1] && match[2]) return [match[1].toLowerCase(), match[2]];
-  return normalize(token) === READONLY_WORD ? ["x", "write"] : ["word", token];
+  return nameKey(token) === READONLY_WORD ? ["x", "write"] : ["word", token];
 }
 
-// Reads "name" or "dynamic:level", records a dynamic level and returns the flag name.
+// Reads "name" or "name:value", records the value and returns the flag name.
 function readFlag(
   text: string,
   settings: Settings,
@@ -322,7 +540,7 @@ function readFlag(
   const colon = text.indexOf(":");
   const name = colon < 0 ? text : text.slice(0, colon);
   const value = colon < 0 ? undefined : text.slice(colon + 1);
-  const flag = valid.find((f) => normalize(f) === normalize(name));
+  const flag = valid.find((f) => nameKey(f) === nameKey(name));
   if (!flag) {
     throw new SelectionError(
       "unknown_flag",
@@ -334,6 +552,8 @@ function readFlag(
   if (flag === DYNAMIC_FLAG) {
     settings.levels.push(readLevel(value));
     if (value === undefined) settings.anyLevel = true;
+  } else if (flag === INLINE_SCHEMAS_FLAG) {
+    settings.inlineSchemas.push(value === undefined ? undefined : readInlineSchemas(value));
   } else if (value !== undefined) {
     throw new SelectionError(
       "invalid_value",
@@ -359,8 +579,19 @@ function readLevel(value: string | undefined): DynamicLevel {
   return level;
 }
 
+function readInlineSchemas(value: string): InlineSchemas {
+  const text = value.trim().toLowerCase();
+  if (text === ALL_RESULTS) return ALL_RESULTS;
+  if (/^[1-9]\d{0,3}$/.test(text)) return Number(text);
+  throw new SelectionError(
+    "invalid_value",
+    `"${value}" is not a number of search results. Use a whole number from 1 to 9999, or ${ALL_RESULTS}.`,
+    ["1", String(DEFAULT_INLINE_SCHEMAS), ALL_RESULTS],
+  );
+}
+
 function readFormat(value: string): Format {
-  const format = FORMATS.find((f) => f === normalize(value));
+  const format = FORMATS.find((f) => f === nameKey(value));
   if (!format) {
     throw new SelectionError(
       "invalid_value",
@@ -369,6 +600,72 @@ function readFormat(value: string): Format {
     );
   }
   return format;
+}
+
+// Reads "max", "auto" or "auto:level", the last two also with ":description".
+export function readQuality(value: string): Quality {
+  const text = nameKey(value);
+  // auto:max is accepted and never shown.
+  const known = QUALITIES.find((q) => text === qualityValue(q) || text === `${AUTO_QUALITY}:${q}`);
+  if (known) return known;
+  throw new SelectionError(
+    "invalid_value",
+    `Unknown quality "${value}". Valid values: ${QUALITY_VALUES.join(", ")}`,
+    QUALITY_VALUES,
+  );
+}
+
+// Refuses an exclude that names a parameter.
+function readExclude(value: string): string {
+  if (!value.includes(".")) return value;
+  throw new SelectionError(
+    "unknown_exclude",
+    `Cannot exclude "${value}": only tools can be excluded. To hide a parameter, use op_${
+      value.replace(/^op_/i, "")
+    },q_auto:low.`,
+  );
+}
+
+// Returns the level of one parameter from a component such as "op_search-assets.expression,q_max".
+function parameterQuality(
+  text: string,
+  { quality, dynamic, excludes }: Component,
+): ParameterQuality {
+  if (!quality || hasDescription(quality) || dynamic || excludes.length > 0) {
+    throw new SelectionError(
+      "invalid_component",
+      `"op_${text}" sets how much of one parameter is shown. It needs a q_ value without ${DESCRIPTION} and takes no exclude or ${DYNAMIC_FLAG} flag, for example op_${text},q_max.`,
+      LEVEL_VALUES.map((value) => `q_${value}`),
+    );
+  }
+  const dot = text.indexOf(".");
+  return { tool: text.slice(0, dot), parameter: text.slice(dot + 1), quality: levelOf(quality) };
+}
+
+// Returns the names of a tool and of one of its parameters, as the catalog has them.
+function findParameter(
+  catalog: Catalog,
+  tool: string,
+  parameter: string,
+): [tool: string, parameter: string] {
+  const name = catalog.findTool(tool);
+  if (!name) {
+    throw new SelectionError(
+      "unknown_tool",
+      `Unknown tool "${tool}".`,
+      catalog.toolNames,
+    );
+  }
+  const valid = catalog.parameterNames(name);
+  const known = valid.find((p) => nameKey(p) === nameKey(parameter));
+  if (!known) {
+    throw new SelectionError(
+      "unknown_parameter",
+      `Unknown parameter "${parameter}" of ${name}. Valid parameters: ${valid.join(", ") || "none"}`,
+      valid,
+    );
+  }
+  return [name, known];
 }
 
 function readBoolean(name: string, value: string | null): boolean {
@@ -397,7 +694,7 @@ function parsePlain(get: (name: string) => string | null): Parsed {
     ...actions("tools", "tool"),
   );
 
-  const excludes = list("exclude");
+  const excludes = list("exclude").map(readExclude);
   if (readBoolean("readonly", get("readonly"))) excludes.push("write");
   if (excludes.length > 0) components.push({ excludes });
 
@@ -409,6 +706,7 @@ function parsePlain(get: (name: string) => string | null): Parsed {
   }
   if (readBoolean("insiders", get("insiders"))) settings.flags.push("insiders");
   settings.formats.push(...list("format").map(readFormat));
+  settings.qualities.push(...list("quality").map(readQuality));
 
   return parsed;
 }
@@ -421,6 +719,9 @@ function merge(...all: Parsed[]): Parsed {
       levels: all.flatMap((p) => p.settings.levels),
       anyLevel: all.some((p) => p.settings.anyLevel),
       formats: all.flatMap((p) => p.settings.formats),
+      inlineSchemas: all.flatMap((p) => p.settings.inlineSchemas),
+      qualities: all.flatMap((p) => p.settings.qualities),
+      parameterQualities: all.flatMap((p) => p.settings.parameterQualities),
     },
   };
 }
@@ -469,12 +770,8 @@ function resolveComponents(
   const named = new Set<string>(actions.length === 0 ? base.named : []);
 
   for (const component of actions) {
-    const part = expand(component.action as Action, catalog, trail);
-    let names = [...part.selected];
-    for (const exclude of component.excludes) {
-      names = applyExclude(names, exclude, catalog, trail);
-    }
-    for (const name of names) {
+    const part = componentTools(component, catalog, trail);
+    for (const name of part.selected) {
       selected.add(name);
       if (!component.dynamic && part.named.has(name)) named.add(name);
     }
@@ -488,6 +785,20 @@ function resolveComponents(
   }
 
   return { selected, named: intersect(named, selected) };
+}
+
+// Returns the tools of a component with an action, after its own excludes.
+function componentTools(
+  component: Component,
+  catalog: Catalog,
+  trail: string[],
+): Resolved {
+  const { selected, named } = expand(component.action as Action, catalog, trail);
+  let names = [...selected];
+  for (const exclude of component.excludes) {
+    names = applyExclude(names, exclude, catalog, trail);
+  }
+  return { selected: new Set(names), named };
 }
 
 // Returns the tools an action selects, and which of them are listed.
@@ -541,8 +852,8 @@ function expand(
 // Returns the tools of a preset, resolving one written as a selection.
 // Presets are written as selections so they follow their modules and each
 // other when tools are added.
-// Such a preset may mark a component dynamic; it carries no other flag or
-// format, because those apply to the whole connection and would change every
+// Such a preset may mark a component dynamic; it carries no other flag,
+// format or quality, because those apply to the whole connection and would change every
 // selection the preset is combined with. A level in a definition is ignored.
 function resolvePreset(
   preset: string,
@@ -558,7 +869,11 @@ function resolvePreset(
     );
   }
   const { components, settings } = parseSelect(definition);
-  if (settings.flags.length > 0 || settings.formats.length > 0) {
+  if (
+    settings.flags.length > 0 || settings.formats.length > 0
+    || settings.qualities.length > 0 || settings.parameterQualities.length > 0
+    || components.some((c) => c.quality)
+  ) {
     throw new Error(
       `Preset "${preset}" may only select tools and mark a component dynamic`,
     );
@@ -603,7 +918,7 @@ function applyExclude(
   catalog: Catalog,
   trail: string[],
 ): string[] {
-  const tier = normalize(exclude);
+  const tier = nameKey(exclude);
   if (tier === "write") {
     return names.filter((name) => catalog.get(name)?.tier === "read");
   }

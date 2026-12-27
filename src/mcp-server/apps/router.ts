@@ -2,6 +2,7 @@
  * The router app: shown for a dynamic executor, it loads the app of the tool the executor runs.
  */
 
+import { nameKey, withoutClientPrefix } from "../selection/names.js";
 import type { McpApp } from "./config.js";
 
 const ROOT = "ui://cloudinary/router";
@@ -52,10 +53,17 @@ const ROUTER_JS = /* js */ `
     if (args.action !== undefined && args.action !== "execute") return null;
     return { name: args.name, arguments: args.arguments || {} };
   };
+  // The tool a name stands for, matched as the executors do.
+  var servedName = function(given) {
+    var key = ${nameKey}, withoutPrefix = ${withoutClientPrefix};
+    var find = function(k) { return Object.keys(TOOLS).find(function(n) { return key(n) === k; }); };
+    return find(key(given)) || find(key(withoutPrefix(given)));
+  };
   var open = function(call, input) {
-    var app = TOOLS[call.name];
+    var name = servedName(call.name);
+    var app = TOOLS[name];
     if (!app || !PAGES[app]) return;
-    window.__MCP_TOOL_NAME__ = call.name;
+    window.__MCP_TOOL_NAME__ = name;
     window.__MCP_ROUTED__ = {
       init: init,
       messages: [{ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: Object.assign({}, input, { arguments: call.arguments }) }],

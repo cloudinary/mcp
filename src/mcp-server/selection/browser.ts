@@ -4,10 +4,23 @@
  */
 
 import { Catalog, type Tier, type ToolInfo } from "./catalog-core.js";
-import { type ResolvedSelection, Selection } from "./selection.js";
+import { type Quality, type ResolvedSelection, Selection } from "./selection.js";
 
+export { matchesName } from "./names.js";
 export { SelectionError, type SelectionErrorCode } from "./errors.js";
-export type { ResolvedSelection } from "./selection.js";
+export {
+  DEFAULT_INLINE_SCHEMAS,
+  describedQuality,
+  hasDescription,
+  levelOf,
+  LEVELS,
+  QUALITIES,
+  type Quality,
+  qualityOf,
+  qualityText,
+  qualityValue,
+  type ResolvedSelection,
+} from "./selection.js";
 export {
   type BuilderState,
   type BuiltPath,
@@ -16,6 +29,7 @@ export {
   type ComponentKind,
   isBlocked,
   pathOf,
+  qualityByModule,
   stateOf,
 } from "./builder.js";
 export {
@@ -40,8 +54,9 @@ export type ManifestTool = {
   module: string;
   subModule: string;
   tier: Tier;
-  // Length of the input schema as JSON.
-  schemaChars: number;
+  parameters: string[];
+  // Length of the description and of the input schema as JSON, at each level.
+  sizes: Record<Quality, [description: number, inputSchema: number]>;
 };
 
 export type SelectionManifest = {
@@ -71,6 +86,7 @@ export function catalogFrom(manifest: SelectionManifest): Catalog {
       tool.name,
       {
         name: tool.name,
+        parameters: tool.parameters,
         annotations: {
           readOnlyHint: tool.tier === "read",
           destructiveHint: tool.tier === "destructive",
@@ -94,6 +110,10 @@ export function resolve(
   url: string,
   headers: Record<string, string> = {},
 ): ResolvedSelection {
-  const request = new Request(new URL(url, "http://localhost"), { headers });
-  return Selection.fromRequest(request).resolve(catalogFrom(manifest));
+  return parse(url, headers).resolve(catalogFrom(manifest));
+}
+
+// Reads the components of a server URL or path; their names are not checked.
+export function parse(url: string, headers: Record<string, string> = {}): Selection {
+  return Selection.fromRequest(new Request(new URL(url, "http://localhost"), { headers }));
 }

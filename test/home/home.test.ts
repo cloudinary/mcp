@@ -45,6 +45,12 @@ describe("home page", () => {
     expect(page).not.toMatch(/<script[^>]*\bsrc=|<link[^>]*\bhref="https?:/);
   });
 
+  test("the style of the level steps leaves the install steps alone", () => {
+    expect(page).toContain('<ol class="steps">');
+    expect(page).toContain(".steps[data-steps] {");
+    expect(page).not.toMatch(/^\s*\.steps \{/m);
+  });
+
   test("the bundled script has no imports left", () => {
     const code = scripts.find((s) => s.type === undefined)!.text;
     expect(code).not.toMatch(/\bimport\s*[{(]|\bexport\s*{/);

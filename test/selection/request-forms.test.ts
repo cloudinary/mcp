@@ -32,6 +32,23 @@ describe("requestForms", () => {
     });
   });
 
+  test("a flag keeps its value", () => {
+    expect(requestForms(manifest, "/mcp/all/fl_dynamic.inline_schemas:all")).toEqual({
+      query: "?preset=all&mode=dynamic&features=inline_schemas:all",
+      headers: { "cloudinary-preset": "all", "cloudinary-mcp-mode": "dynamic", "cloudinary-features": "inline_schemas:all" },
+    });
+  });
+
+  test("a quality of the whole selection is plain, one of a component is not", () => {
+    expect(requestForms(manifest, "/mcp/core/q_auto:eco")).toEqual({
+      query: "?preset=core&quality=auto:eco",
+      headers: { "cloudinary-preset": "core", "cloudinary-quality": "auto:eco" },
+    });
+    expect(requestForms(manifest, "/mcp/core/q_auto:eco:description")?.query).toBe("?preset=core&quality=auto:eco:description");
+    expect(requestForms(manifest, "/mcp/core,q_auto:eco/op_search-assets.expression,q_max")?.query)
+      .toBe("?select=core,q_auto:eco/op_search-assets.expression,q_max");
+  });
+
   test("the full syntax when a component has no plain form", () => {
     expect(requestForms(manifest, "/mcp/core/video,fl_dynamic")).toEqual({
       query: "?select=core/video,fl_dynamic",

@@ -18,6 +18,7 @@
   * [Available Tools](#available-tools)
   * [Tool Selection](#tool-selection)
   * [Custom Tools](#custom-tools)
+  * [Shorter Tool Definitions](#shorter-tool-definitions)
   * [Dynamic Mode](#dynamic-mode)
 * [Development](#development)
   * [Building from Source](#building-from-source)
@@ -427,7 +428,7 @@ This MCP server includes four custom tools:
 
 ### `get-tx-reference`
 
-Retrieves the complete Cloudinary transformation reference documentation.
+Retrieves the Cloudinary transformation reference documentation: every rule and URL example. SDK code examples are left out; pass `language` (for example `react`) to get them in that language.
 
 **When to use:**
 
@@ -475,6 +476,21 @@ Shows which tools the connection serves: the server URL, the listed tools and th
 
 Listed in `all`, found through search in `default` and `claude`; not in `core` or `chatgpt`. Sub-module `settings:mcp`.
 
+## Shorter Tool Definitions
+
+Tool definitions take up the model's context: about 56,000 tokens for `core`. Add `q_auto` to a [selection](#tool-selection) to shorten them:
+
+| URL | The model gets | Tokens, about |
+|-----|----------------|---------------|
+| `/mcp/core` | Complete definitions | 56,000 |
+| `/mcp/core/q_auto` | Every parameter, with less text. A good first step | 22,000 |
+| `/mcp/core/q_auto:eco` | Mandatory and common parameters, and the names of the others | 11,000 |
+| `/mcp/core/op_upload-asset,q_max/q_auto:eco` | The same, with one tool complete | 19,000 |
+
+The tools work the same at every level, and the model can call `describe-tool` for what the list leaves out. Images and videos do not change.
+
+See the [Definition Quality Guide](DEFINITION_QUALITY.md) for all levels and how to choose one.
+
 <!-- No Progressive Discovery [dynamic-mode] -->
 ## Dynamic Mode
 
@@ -485,8 +501,8 @@ Turn it on with the `fl_dynamic` flag of a [selection](#tool-selection). An opti
 | URL | Tools listed |
 |-----|--------------|
 | `/mcp/all/fl_dynamic:1` | `cloudinary` (one tool with a `search`, `describe` or `execute` action) |
-| `/mcp/all/fl_dynamic` | `search_tools`, `describe_tool`, `execute_read`, `execute_write`, `execute_destructive` |
-| `/mcp/all/fl_dynamic:3` | `search_tools`, `describe_tool`, `execute` |
+| `/mcp/all/fl_dynamic` | `search-tools`, `describe-tool`, `execute-read`, `execute-write`, `execute-destructive` |
+| `/mcp/all/fl_dynamic:3` | `search-tools`, `describe-tool`, `execute` |
 
 Inside a component the flag applies to that component only: `/mcp/core/video,fl_dynamic` lists the `core` tools directly and serves the `video` tools through the dynamic tools. The default, `/mcp`, does the same with every tool outside `core`.
 

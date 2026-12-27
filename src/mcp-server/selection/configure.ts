@@ -6,11 +6,18 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import { isRemoteMCP } from "../../hooks/runtimeMode.js";
 import type { AnyToolDefinition } from "./catalog.js";
 import { MODULES } from "./groups.js";
-import type { ResolvedSelection } from "./selection.js";
+import {
+  type InlineSchemas,
+  qualityValue,
+  type ResolvedSelection,
+  type SharedQuality,
+  sharedQuality,
+} from "./selection.js";
 
 export const CONFIGURE_TOOL = "configure-mcp";
 
-export type McpConfig = {
+// The levels are absent when every definition is complete.
+export type McpConfig = Partial<SharedQuality> & {
   surface: "hosted" | "local";
   run: "stdio" | "url";
   url?: string;
@@ -19,6 +26,7 @@ export type McpConfig = {
   level: number;
   format: string;
   features: string[];
+  inlineSchemas?: InlineSchemas;
 };
 
 // The connection's URL: the server's origin and the path the client connected to.
@@ -32,12 +40,16 @@ export function mcpConfigOf(
   req: Request | undefined,
   selection: ResolvedSelection,
 ): McpConfig {
+  const { quality, qualities } = sharedQuality(selection.tools, selection.quality);
   const served = {
     listed: selection.named,
     onDemand: selection.dynamic,
     level: selection.level,
     format: selection.format,
     features: selection.features,
+    ...(selection.inlineSchemas !== undefined ? { inlineSchemas: selection.inlineSchemas } : {}),
+    ...(quality !== "max" ? { quality } : {}),
+    ...(Object.keys(qualities).length > 0 ? { qualities } : {}),
   };
   const hostedOrigin = isRemoteMCP() ? process.env["OAUTH_WRAPPER_ORIGIN"] : undefined;
   if (hostedOrigin) {
@@ -64,12 +76,23 @@ function syntaxLines(config: McpConfig): string[] {
     "",
     `To write a selection for the user: ${config.url ? `${base}/<components>` : "start --select <components>, the part of a server URL after /mcp/"}. With no components the default is served.`,
     "- Components are separated by \"/\" and add up. Items inside a component are separated by \",\" and apply to that component only; in a component of their own they apply to the whole selection.",
-    `- Select with one of: a preset (default, core, all), a module (${Object.keys(MODULES).join(", ")}), module:sub-module, or op_<tool>. One per component.`,
+    `- Select with one of: a preset (default, essentials, core, all), a module (${Object.keys(MODULES).join(", ")}), module:sub-module, or op_<tool>. One per component.`,
     "- Remove with -<item>, for example -m_video, -op_delete-asset, -destructive. readonly keeps only read-only tools.",
     "- fl_dynamic serves the tools through search instead of listing them; fl_dynamic:1 behind one tool, fl_dynamic:3 behind one executor. f_csv or f_auto return list results as CSV.",
-    `- Examples: ${base}/core/video,fl_dynamic lists core and serves video through search; ${base}/all/-m_analysis/readonly is every read-only tool outside analysis.`,
+    "- q_auto shortens tool definitions to save tokens: q_auto:best, q_auto:good (the same as q_auto), q_auto:eco, q_auto:low; q_max is the full definition. q_auto:eco:description, or :description after any other auto value, keeps the complete tool descriptions. It goes in a component, or in one of its own for the whole selection. op_<tool>.<parameter>,q_max sets one parameter.",
+    `- Examples: ${base}/core/video,fl_dynamic lists core and serves video through search; ${base}/all/-m_analysis/readonly is every read-only tool outside analysis; ${base}/core/q_auto:eco is core with short definitions.`,
     `- An unknown name is an error that lists the valid ones. Full guide: ${GUIDE_URL}`,
   ];
+}
+
+// How much of the tool definitions is served; undefined when all are complete.
+function qualityLine({ quality = "max", qualities = {} }: McpConfig): string | undefined {
+  if (quality === "max" && Object.keys(qualities).length === 0) return undefined;
+  const own = Object.entries(qualities).flatMap(([name, { level, parameters = {} }]) => [
+    ...(level !== quality ? [`${name} ${qualityValue(level)}`] : []),
+    ...Object.entries(parameters).map(([p, q]) => `${name}.${p} ${qualityValue(q)}`),
+  ]);
+  return `Tool definitions: quality ${qualityValue(quality)}${own.length > 0 ? `, except ${own.join(", ")}` : ""}.`;
 }
 
 // The tool result: a summary for the model and the full configuration for the app.
@@ -85,6 +108,7 @@ export function configureResult(config: McpConfig): CallToolResult {
       ? `Found through search (${config.onDemand.length}, dynamic level ${config.level}): ${config.onDemand.join(", ")}`
       : "No tools are found through search.",
     `Output format: ${config.format}.${config.features.length > 0 ? ` Features: ${config.features.join(", ")}.` : ""}`,
+    ...(qualityLine(config) ? [qualityLine(config)!] : []),
     "The tools cannot be changed from the chat. The user picks them in the app shown with this result, copies the new server URL or client configuration, replaces it in the client and reconnects.",
     ...(config.url
       ? [`If the client does not show the app, give the user this link to the same page: ${pageOf(config.url)}`]

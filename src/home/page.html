@@ -83,6 +83,8 @@
   .chip { height: 32px; padding: 0 12px; border-radius: 56px; border: 1px solid var(--line-2); background: var(--page); cursor: pointer; }
   .chip:hover { border-color: var(--brand); }
   .chip[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 500; }
+  .chipw { display: inline-flex; align-items: center; border-radius: 56px; } .chipw.on { background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+  .chipw.on .chip { background: none; border-color: transparent; padding-right: 10px; } .chipw .bars { width: 28px; margin-right: 14px; }
   .chip small { color: var(--text-3); font-size: 12px; margin-left: 6px; }
   .start .break { flex-basis: 100%; height: 0; }
   .start .lead { min-width: 96px; }
@@ -122,7 +124,7 @@
   .card .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: auto; }
   .link { border: 0; background: none; padding: 0; cursor: pointer; color: var(--text-2); font-size: 12px; white-space: nowrap; }
   .link:hover { color: var(--brand); }
-  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 18px 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 18px 20px; border-top: 1px solid var(--line); padding-top: 14px; }
   .group { min-width: 0; }
   .group h3 { margin: 0 0 6px; font-size: 13px; line-height: 20px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .group h3 .docs { margin-left: 0; }
@@ -138,7 +140,7 @@
   .toolrow .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; font-family: var(--mono); font-size: 11.5px; color: var(--text); }
   .toolrow .n:hover { color: var(--brand); }
   .toolrow.dim .n { color: var(--text-3); }
-  .toolrow .t { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .toolrow .t { min-width: 30px; text-align: right; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 
   .tri { display: inline-flex; border: 1px solid var(--line-2); border-radius: 4px; overflow: hidden; }
   .tri button { height: auto; min-height: 28px; padding: 0 10px; border: 0; background: var(--page); cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-2); border-left: 1px solid var(--line-2); }
@@ -153,7 +155,6 @@
   .rail { position: sticky; top: 132px; display: grid; gap: 28px; }
   .rail h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0 0 8px; }
   .meter-old { height: 12px; border-radius: 2px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-  .meter i { display: block; height: 100%; }
   .big { font-size: 24px; line-height: 32px; font-weight: 600; }
   .note { color: var(--text-2); font-size: 12px; line-height: 16px; margin-top: 6px; }
   .sees { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-family: var(--mono); font-size: 12px; line-height: 20px; }
@@ -210,8 +211,30 @@
   .toolrow .t.heavy { color: #d97706; font-weight: 600; }
   .legend .ti { vertical-align: -2px; margin-right: 4px; }
   .legend .sepr { width: 1px; background: var(--line-2); }
-  .meter { display: flex; height: 14px; border-radius: 4px; }
-  .meter i { background: var(--brand); transition: width .2s; }
+  /* Levels of a definition: steps for every tool or one tool, small bars in a tool's row. */
+  .steps-title { margin: 14px 0 8px; font-size: 13px; font-weight: 600; }
+  .steps[data-steps] { position: relative; display: flex; align-items: flex-end; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .step { flex: 1; min-width: 0; padding: 0 3px; text-align: center; font-size: 12px; line-height: 18px; color: var(--text-2); }
+  .step small { display: block; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .step .bar { display: flex; flex-direction: column-reverse; margin-bottom: 4px; border-radius: 4px 4px 0 0; overflow: hidden; background: var(--brand); opacity: .25; transition: opacity .15s; }
+  .step.on { color: var(--brand); font-weight: 600; } .step.on .bar { opacity: 1; }
+  .steps:not([data-off]):hover .step:not(.on) .bar { opacity: .4; }
+  .steps[data-off] { opacity: .5; cursor: not-allowed; }
+  .steps input, .bars input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+  .steps:has(input:focus-visible), .bars:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+  .bars { position: relative; flex: none; display: flex; align-items: flex-end; gap: 2px; width: 23px; height: 24px; padding: 4px 0; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .bars i { flex: 1; border-radius: 1px; background: var(--line); } .bars i.f { background: var(--text-3); } .bars.own i.f { background: var(--brand); }
+  .bars.mixed i.f { background: repeating-linear-gradient(0deg, var(--brand) 0 2px, transparent 2px 4px); }
+  .stackrow { display: flex; align-items: center; gap: 12px; } .stackrow .stack { flex: 1; } .stackrow .bars { width: 30px; }
+  .group h3 .bars { margin-left: auto; } .group h3 .bars + .mini { margin-left: 0; }
+  .lv-rows { display: grid; gap: 1px; min-width: 110px; }
+  .lv-rows span { display: flex; justify-content: space-between; gap: 16px; padding: 1px 6px; border-radius: 4px; font-size: 12px; color: var(--text-2); }
+  .lv-rows b { font-weight: 500; font-variant-numeric: tabular-nums; } .lv-rows .on { background: var(--brand-soft); color: var(--brand); }
+  .cost { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: end; }
+  .cost .sizes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .link.act { color: var(--brand); font-weight: 500; } .link.act:hover { text-decoration: underline; }
+  .gone { opacity: .38; transition: opacity .15s; } .gone:hover { opacity: 1; }
+  .added { color: var(--text-2); font-style: italic; }
   .mlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .mlegend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
   .hints { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
@@ -459,7 +482,7 @@
     .address .origin { min-width: 0; overflow-wrap: anywhere; }
     .address .acts { flex-basis: 100%; padding: 0 12px 12px; }
     .wrow { grid-template-columns: 1fr; }
-    .sizes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cost { grid-template-columns: 1fr; }
     .stabs { flex-wrap: wrap; }
     .stabs .tri { margin-bottom: 6px; }
   }
@@ -471,6 +494,7 @@
     .wcells { gap: 4px; }
     .wkey .wc { width: 12px; height: 12px; }
     .mini { gap: 4px; }
+    .bars { width: 40px; }
     .mini button, .cyc { width: 24px; height: 24px; }
     .switch { min-height: 24px; }
     .nav a.lnk, .docs, .link { display: inline-flex; align-items: center; min-height: 24px; }
@@ -522,7 +546,10 @@
         <div><div class="big" id="costclaude"></div><div class="who">tokens in Claude</div></div>
         <div><div class="big" id="costgpt"></div><div class="who">tokens in ChatGPT</div></div>
       </div>
-      <div class="meter" id="meter"></div>
+      <div class="steps-title">How much of each definition the model gets</div>
+      <div id="steps"></div>
+      <div class="note" id="qualitynote" aria-live="polite"></div>
+      <label class="switch" style="margin:10px 0"><input type="checkbox" id="description"><span id="descriptionlabel"></span></label>
       <div class="mlegend" id="mlegend"></div>
       <div class="split" id="split"></div>
       <div class="note" id="costnote"></div>
@@ -537,7 +564,7 @@
       <div class="opts">
         <div class="optrow"><span>On demand entry points</span><span class="tri" id="level" role="group" aria-label="On demand entry points"><button class="o" data-level="2">By risk</button><button class="o" data-level="3">3 tools</button><button class="o" data-level="1">1 tool</button></span></div>
         <div class="optrow"><span>List results as</span><span class="tri" id="format" role="group" aria-label="List results as"><button class="o" data-format="json">JSON</button><button class="o" data-format="auto">Smaller</button><button class="o" data-format="csv">CSV</button></span></div>
-        <label class="switch"><input type="checkbox" id="inline">Search results include input schemas</label>
+        <div class="optrow"><span>Input schemas in search results</span><span class="tri" id="inline" role="group" aria-label="Search results that include an input schema"></span></div>
         <label class="switch"><input type="checkbox" id="outs">Listed tools declare output schemas</label>
         <label class="switch" id="publicrow" hidden><input type="checkbox" id="public">List tools without sign-in</label>
       </div>

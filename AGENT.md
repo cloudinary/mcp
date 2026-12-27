@@ -1,6 +1,6 @@
 # AGENT.md
 
-Maintenance notes for `@cloudinary/mcp`, for people and coding agents. User-facing documentation is in [README.md](README.md) and [TOOL_SELECTION.md](TOOL_SELECTION.md).
+Maintenance notes for `@cloudinary/mcp`, for people and coding agents. User-facing documentation is in [README.md](README.md), [TOOL_SELECTION.md](TOOL_SELECTION.md) and [DEFINITION_QUALITY.md](DEFINITION_QUALITY.md).
 
 ## What this repository is
 
@@ -35,6 +35,7 @@ Tests run from source and need no build and no credentials. `bin/` and `esm/` ar
 | `src/mcp-server/server.extensions.ts` | Hand-written: custom tools |
 | `src/mcp-server/server-info.ts` | Hand-written: title, icons, instructions |
 | `src/mcp-server/signUpload.ts` | Hand-written: upload signing |
+| `src/mcp-server/txReference.ts` | Hand-written: takes the SDK code examples out of the page `get-tx-reference` returns |
 | `src/mcp-server/skills.ts`, `skills.json` | Hand-written: the skills served through the skills extension, and their names; the build downloads them from `cloudinary-devs/skills` |
 | `src/mcp-server/apps/` | Hand-written: MCP Apps |
 | `src/mcp-server/selection/` | Hand-written: groups, selection, policy, dynamic mode, CSV |
@@ -69,13 +70,17 @@ The generator compiles its own output before it merges these edits back, with th
 | File | Responsibility |
 |---|---|
 | `groups.ts` | Data only: `MODULES` (module → sub-module → tools), `PRESETS`, `ALIASES`, default preset |
-| `names.ts` | Syntax keys, `normalize()` (case-insensitive, `_` equals `-`), reserved names |
+| `names.ts` | Syntax keys, `nameKey()` (the one comparison of names: no case, `_` or `-`), `matchesName()` for search terms, reserved names |
 | `catalog.ts` | `ToolCatalog`: every tool definition joined with its groups and tier; name lookups |
 | `generated.ts` | The hand edits of the generated server files, typed for the rest of this folder |
 | `operator.ts` | `debugLogger` (debug output without the Authorization header) and `dropStaticCredentials` (removes the operator's credentials from the environment) |
 | `selection.ts` | `Selection`: parses path, query and headers; resolves them to a `ResolvedSelection` |
 | `policy.ts` | `Policy`: what the operator allows; narrows a resolved selection |
 | `dynamic.ts` | Dynamic mode: the search, describe and execute tools at levels 1-3 |
+| `parameters.ts` | The parameters of a tool: the flat schema the model sees, and flat calls put back into the request body the generated code takes |
+| `quality.ts` | Definition quality: shortens the description and schema of a tool to its `q_` level, and refuses unknown parameters of a shortened tool |
+| `browser.ts` | The parser over the manifest, for pages that have no catalog |
+| `builder.ts` | Writes the shortest path for a set of tools and levels, and reads a path back; used by the configuration page |
 | `format.ts` | CSV output for `list-*` and `search-*` tools |
 | `server.ts` | Glue: builds the policy from CLI flags, resolves a request, creates the MCP server |
 | `cli-flags.ts` | Definitions of `--mode`, `--limit` and `--features` |
@@ -97,6 +102,16 @@ request ─▶ Selection.fromRequest ─▶ resolve(catalog) ─▶ Policy.apply
 
 With no request (stdio, SSE) the base is every tool, so only the policy narrows it.
 
+### How the configuration page writes a URL
+
+`buildPath` in `builder.ts` gets the tools that are listed and on demand, their levels and the filters:
+
+1. If one preset, or the default, serves exactly these tools, use it.
+2. Otherwise build one selection from nothing and one from each preset: exclude what the preset has too much, then add what is missing as modules, sub-modules or single tools.
+3. Keep the shortest four, and place the `q_` levels on each: on the components, on modules and sub-modules named again, then on single tools and parameters.
+4. Remove components that change nothing. The fewest names win; on a tie, no preset for one client or product area, then the shorter text.
+5. Every candidate is read back with the server's parser and kept only if it serves exactly the request. If none does, each tool is named.
+
 `rejectInvalidSelection` runs the same resolution in the Express route and answers 400 with the error body, so a bad URL fails before any MCP message.
 
 ### Behaviour that must not change by accident
@@ -112,14 +127,14 @@ These are covered by tests. If a change breaks one, decide whether the behaviour
 
 ### Why selection works this way
 
-Each rule below was a deliberate choice. Read the reason before changing one. `TOOL_SELECTION.md` is the customer guide and only says what happens; the reasons live here.
+Each rule below was a deliberate choice. Read the reason before changing one. `TOOL_SELECTION.md` and `DEFINITION_QUALITY.md` are the customer guides and only say what happens; the reasons live here.
 
 **Groups**
 
 | Decision | Reason |
 |---|---|
 | Each tool is in exactly one sub-module, and modules are product areas | The earlier grouping mirrored the servers that preceded this one, so related tools were spread out and names were inconsistent. One home per tool makes `x_<module>` and "everything except" predictable. |
-| Every preceding server has a preset with exactly its tools | A client that moves from one of those servers must get the same tools. `test/selection/existing-servers.json` is the fixture; do not edit it to make a test pass. |
+| Every preceding server has a preset with exactly its tools | A client that moves from one of those servers must get the same tools. `test/selection/existing-servers.json` is the fixture; do not edit it to make a test pass. A new sub-module joins the preset that has the rest of its module: in the same release, add its tools to the fixture and to the preceding server. |
 | Presets are written as selections (`t_core,x_generation`), not tool lists | They follow their modules and each other when tools are added. `core` is the one hand-picked list. |
 | A preset and a module may share a name; a plain word reads the preset first | The preceding servers' names (`video`, `analysis`, `structured-metadata`) are also natural module names, and their URLs must keep their tools. `m_<name>` reaches the module. |
 | `core` is the listed everyday tools; `default` is `core` listed plus every other tool through the dynamic tools | A default connection should reach everything without paying for every schema. `core` stays a small fixed list so `--limit core` and `x_core` mean what they say. |
@@ -136,8 +151,22 @@ Each rule below was a deliberate choice. Read the reason before changing one. `T
 | `x_` takes anything a selection can include, plus the tiers `write` and `destructive` | If something can be added it must be removable the same way. `x_<keyed item>` is canonical; a bare word is tried as tier, preset, module, then tool. |
 | Sub-modules are excluded by full name only (`x_video:canvas`) | Short sub-module names repeat across modules (`assets:manage`, `collections:manage`), so a short name would remove more than intended. |
 | A leading `-` means `x_` | Readability in URLs. On the command line `x_` is used, because a value that starts with `-` is read as a flag. |
-| Unknown names are errors; names are case-insensitive and `_` equals `-` | A typo must not silently shrink the tool list, while harmless spelling differences should not fail. |
+| Unknown names are errors; tools, groups, parameters, flags and values are compared without case, `_` and `-`, so `uploadAsset` is `upload-asset` | A typo must not silently shrink the tool list, while harmless spelling differences should not fail. |
 | Headers narrow a URL that selects tools; they select only when the URL selects nothing | A URL handed to a user is an outer bound that a client setting cannot widen. |
+
+**Definition quality**
+
+| Decision | Reason |
+|---|---|
+| Levels are named after the image `q_auto` levels; `q_max` is ours | The names are already known to Cloudinary users. A value for "everything" is needed to undo a level set elsewhere. |
+| `q_auto:max` is read as `q_max` and never written | It is an easy guess, but two spellings in the docs would look like two levels. |
+| `:description` follows the level, where `q_auto` for images takes `:sensitive` | It says what it adds. "Sensitive" next to a delete tool reads as a warning. |
+| Calls are checked against the complete schema | A level changes what the model reads, never what a tool accepts. |
+| A shortened tool refuses unknown parameters | A model that does not see every name is more likely to misspell one, and a dropped `overwrite` would overwrite. |
+| Between two presets or modules the last one sets the level | `core/assets,q_auto:eco` can then shorten one module of a preset. Which tools are served does not depend on order. |
+| `op_<tool>.<parameter>` is a setting, not a component | It must not select a tool, or it would replace the default. |
+| A preset and a limit cannot carry a quality | It belongs to the connection, like the format. |
+| The common and always-full parameters are lists in `quality.ts` | The generated schemas have no place to mark them yet. A test checks that every name exists. |
 
 **Presets and flags**
 
@@ -165,8 +194,8 @@ Each rule below was a deliberate choice. Read the reason before changing one. `T
 |---|---|
 | Every grouped, preset or alias name is a real tool | `Unknown tool` |
 | Every tool is in at least one sub-module | `Tools with no sub-module` |
-| No two tools, and no two groups, differ only by case or `_`/`-` | `names ... are read as the same name` |
-| No group is named `readonly` or starts with a syntax key (`m_`, `t_`, `op_`, `x_`, `fl_`, `f_`) | `Reserved group names` |
+| No two tools, and no two groups, differ only by case, `_` or `-` | `names ... are read as the same name` |
+| No group is named `readonly` or starts with a syntax key (`m_`, `t_`, `op_`, `x_`, `fl_`, `f_`, `q_`) | `Reserved group names` |
 | No alias is also a tool name | `Alias ... is also a tool name` |
 | Every public tool is a real tool | `Unknown tool` |
 
@@ -177,7 +206,7 @@ So a regeneration that adds a tool fails the tests until the tool is grouped. Th
 ### A regeneration added, removed or renamed tools
 
 1. Run `npm test`. The catalog reports ungrouped or unknown tools.
-2. Add each new tool to a sub-module in `groups.ts`. Add it to `PRESETS.core` only if it belongs in everyday asset work; `core` is what every default connection lists, and `claude` and `chatgpt` are built from it. Every other tool is served dynamically in `default` and `claude`.
+2. Add each new tool to a sub-module in `groups.ts`. Add it to `PRESETS.core` only if it belongs in everyday asset work; `core` is what every default connection lists, and `claude` and `chatgpt` are built from it. Every other tool is served dynamically in `default` and `claude`. `ESSENTIAL_TOOLS` is the shorter list `essentials` shows: the most used tools, with the ones their results need.
 3. Remove deleted tools from `groups.ts`.
 4. For a renamed tool, replace the name in `groups.ts` and add `"old-name": "new-name"` to `ALIASES`, so selections that use the old name keep working.
 5. Check the hints of each new or changed tool in the diff of `src/mcp-server/tools/`: they decide its tier. If a hint is wrong, fix the annotation in the spec or an overlay. No test reports a tier change.
@@ -197,7 +226,7 @@ Edit `groups.ts`. Each tool is in exactly one sub-module; a preset is a selectio
 
 1. Add it to `FEATURE_FLAGS` (or `MODE_FLAGS`) in `selection.ts`. It is then accepted as `fl_<name>`, in `?features=`, in `cloudinary-features` and in `--features`.
 2. Read it from `ResolvedSelection.features` in `server.ts` and pass it to the code that needs it.
-3. A flag takes no value unless `readFlag` handles it, as it does for `dynamic`.
+3. A flag takes no value unless `readFlag` handles it, as it does for `dynamic` and `inline_schemas`.
 4. Add tests in `syntax.test.ts` and `policy.test.ts`; document it.
 
 ### Add an output format
@@ -220,6 +249,8 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/selection/syntax.test.ts` | Keys, plain words, forgiving names, query as path continuation, levels, formats |
 | `test/selection/policy.test.ts` | `--limit`, `--features`, `--tool` and `--scope` as caps, forced dynamic mode, forbidden modes |
 | `test/selection/dynamic.test.ts` | The dynamic tools at each level, tier executors, inline schemas |
+| `test/selection/quality.test.ts` | `q_` at every step, what each level shows, `describe-tool` with parameters and quality, unknown parameters |
+| `test/selection/flat.test.ts` | Every tool called flat and wrapped, names used twice, alternatives, names in any style in `describe-tool` and the executors |
 | `test/selection/format.test.ts` | CSV conversion and the `auto` rule |
 | `test/selection/signUpload.test.ts` | Signature test vectors, serialization, credential resolution |
 | `test/selection/builder-grid.test.ts` | The builder after one click from each preset: verified, stable, short, nothing to drop; known cases |
@@ -261,7 +292,7 @@ The subject line of every commit can appear in the release notes, so write it fo
 - Match the style of the surrounding file. Selection code has no dependencies beyond what the server already uses.
 - Errors a client can cause are `SelectionError` with a code and the list of valid values. Do not add a code without documenting it in `TOOL_SELECTION.md`.
 - Docs never state tool counts or list tools per group; those change with every generation. Group names come from `groups.ts` and are documented.
-- When behaviour changes, update `TOOL_SELECTION.md` and the README summary in the same change. Every example in the guide should be a selection you have resolved against the code.
+- When behaviour changes, update `TOOL_SELECTION.md`, `DEFINITION_QUALITY.md` for `q_`, and the README summary in the same change. Every example in the guides should be a selection you have resolved against the code.
 - This repository is public. Keep internal hostnames, account names, credentials and deployment details out of code, comments, tests, docs and commit messages.
 
 ## Not built yet

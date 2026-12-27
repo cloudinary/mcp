@@ -17,7 +17,8 @@ test("gives each tool its sub-module and tier", () => {
     expect(tool.tier).toBe(entry.tier);
     expect(tool.title).not.toBe("");
     expect(tool.summary).not.toBe("");
-    expect(tool.schemaChars).toBeGreaterThan(0);
+    expect(tool.sizes.low[0]).toBeGreaterThan(0);
+    expect(tool.sizes.low[1]).toBeLessThanOrEqual(tool.sizes.max[1]);
   }
 });
 

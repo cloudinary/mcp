@@ -392,19 +392,19 @@ describe("executeTier", () => {
     return { result, sdkCalls };
   }
 
-  test("execute_read refuses a write tool", async () => {
+  test("execute-read refuses a write tool", async () => {
     const { result, sdkCalls } = await run("read", "create-folder");
     expect(result.isError).toBe(true);
     expect(sdkCalls).toBe(0);
   });
 
-  test("execute_read refuses a destructive tool", async () => {
+  test("execute-read refuses a destructive tool", async () => {
     const { result, sdkCalls } = await run("read", "delete-asset");
     expect(result.isError).toBe(true);
     expect(sdkCalls).toBe(0);
   });
 
-  test("execute_write refuses a destructive tool", async () => {
+  test("execute-write refuses a destructive tool", async () => {
     const { result, sdkCalls } = await run("write", "delete-asset");
     expect(result.isError).toBe(true);
     expect(sdkCalls).toBe(0);

@@ -174,6 +174,31 @@ export const MODULES: Record<string, Record<string, string[]>> = {
 // Tools that make no Cloudinary API call and need no credentials.
 export const PUBLIC_TOOLS: string[] = ["get-tx-reference"];
 
+// The most used tools, and the ones their results need.
+export const ESSENTIAL_TOOLS: string[] = [
+  "upload-asset",
+  "sign-upload",
+  "asset-rename",
+  "asset-update",
+  "delete-asset",
+  "get-asset-details",
+  "get-tx-reference",
+  "list-images",
+  "list-videos",
+  "transform-asset",
+  "manage-asset-tags",
+  "create-folder",
+  "search-folders",
+  "search-assets",
+  "visual-search-assets",
+  "get-usage-details",
+  "generate-image",
+  "generate-image-from-images",
+  "get-generation-task",
+  "generate-video-from-image",
+  "get-video-generation-job",
+];
+
 // Preset -> tool names, or a selection in the path syntax. The "all" preset is implicit.
 export const PRESETS: Record<string, string[] | string> = {
   core: [
@@ -221,19 +246,21 @@ export const PRESETS: Record<string, string[] | string> = {
   ],
   // The core tools listed, every other tool through the dynamic tools.
   default: "t_core/t_all,fl_dynamic",
+  // The most used tools listed, every other tool through the dynamic tools.
+  essentials: `${ESSENTIAL_TOOLS.map((name) => `op_${name}`).join("/")}/t_all,fl_dynamic`,
   // The connectors listed in the Claude and ChatGPT directories.
   claude: "t_default,x_generation",
   chatgpt: "t_core",
-  // The tools of each server that preceded this one.
+  // The tools of each server that preceded this one; a new sub-module joins the preset that has the rest of its module.
   "asset-management":
-    "m_assets/m_collections/m_transformations:delivery/m_generation:image/m_generation:video/m_settings:usage",
+    "m_assets/m_collections/m_transformations,x_transformations:named/m_generation:image/m_generation:video/m_settings:usage",
   "environment-config":
-    "m_transformations:named/m_video:streaming-profiles/m_settings:upload-presets/m_settings:upload-mappings/m_settings:triggers",
+    "m_settings,x_settings:usage,x_settings:mcp/m_transformations:named/m_video:streaming-profiles",
   "structured-metadata": "m_structured-metadata",
-  analysis: "m_analysis:image",
-  "media-generation": "m_generation:image",
+  analysis: "m_analysis,x_analysis:video",
+  "media-generation": "m_generation,x_generation:video,x_generation:video-prompts",
   video:
-    "m_generation:video/m_generation:video-prompts/m_analysis:video/m_video:live-streams/m_video:canvas/m_video:elements",
+    "m_video,x_video:streaming-profiles/m_generation:video/m_generation:video-prompts/m_analysis:video",
 };
 
 // Old tool names still accepted in a selection, mapped to the current name.

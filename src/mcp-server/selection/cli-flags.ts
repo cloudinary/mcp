@@ -29,7 +29,7 @@ export const featuresFlag = {
 export const modeFlag = {
   kind: "enum" as const,
   brief:
-    "Server mode (dynamic: expose search_tools, describe_tool and execute instead of individual tools). Env: CLOUDINARY_MCP_MODE.",
+    "Server mode (dynamic: expose search-tools, describe-tool and execute instead of individual tools). Env: CLOUDINARY_MCP_MODE.",
   values: ["dynamic"] as const,
   optional: true as const,
 };

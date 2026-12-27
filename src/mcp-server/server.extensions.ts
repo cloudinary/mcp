@@ -15,6 +15,7 @@ import { registerAppResources } from "./apps/extensions.js";
 import { appUri } from "./apps/uri.js";
 import { CONFIGURE_TOOL } from "./selection/configure.js";
 import { attachSkills, loadBundledSkills } from "./skills.js";
+import { txReference } from "./txReference.js";
 
 // Removes a field's default, so a parameter the caller left out is not signed.
 function withoutDefault(field: z.core.$ZodType): z.core.$ZodType {
@@ -50,8 +51,11 @@ export function registerMCPExtensions(
   // Get transformation reference tool
   register.tool({
     name: "get-tx-reference",
-    description: "Get Cloudinary transformation rules documentation from official docs\n\n🚨 WHEN TO USE:\n- MANDATORY before creating, modifying, or discussing Cloudinary transformations\n- REQUIRED when user asks for image/video effects, resizing, cropping, filters, etc.\n- NOT needed for simple asset management (upload, list, delete, etc.)\n- ⚠️ CALL ONLY ONCE per session - documentation doesn't change, reuse the knowledge\n\n🚨 STRICT REQUIREMENTS (when transformations are involved):\n- MUST call this tool BEFORE any transformation-related task (but only once)\n- MUST read and understand the returned documentation\n- DO NOT attempt transformations without consulting this reference\n- DO NOT make up transformation parameters\n- DO NOT guess syntax - only use documented parameters\n- DO NOT call this tool multiple times - the docs are static, remember them\n\nThis tool returns the complete, authoritative Cloudinary transformation reference that contains all valid parameters, syntax rules, and best practices.",
+    description: "Get Cloudinary transformation rules documentation from official docs\n\n🚨 WHEN TO USE:\n- MANDATORY before creating, modifying, or discussing Cloudinary transformations\n- REQUIRED when user asks for image/video effects, resizing, cropping, filters, etc.\n- NOT needed for simple asset management (upload, list, delete, etc.)\n- ⚠️ CALL ONLY ONCE per session - documentation doesn't change, reuse the knowledge. Call again only when you need SDK code, with language\n\n🚨 STRICT REQUIREMENTS (when transformations are involved):\n- MUST call this tool BEFORE any transformation-related task (but only once)\n- MUST read and understand the returned documentation\n- DO NOT attempt transformations without consulting this reference\n- DO NOT make up transformation parameters\n- DO NOT guess syntax - only use documented parameters\n- DO NOT call this tool multiple times for the same language - the docs are static, remember them\n\nThis tool returns the complete, authoritative Cloudinary transformation reference that contains all valid parameters, syntax rules, and best practices. SDK code examples are left out unless you pass language.",
     scopes: ["librarian", "builder"],
+    args: {
+      language: z.string().optional().describe("Also return the SDK code examples in this language, for example react, nodejs or python. The result lists the available languages. Not needed for transformation URLs or transform-asset."),
+    },
     annotations: {
       title: "Get Cloudinary Transformation Reference",
       destructiveHint: false,
@@ -59,7 +63,7 @@ export function registerMCPExtensions(
       openWorldHint: true,
       readOnlyHint: true,
     },
-    tool: async (_client, ctx) => {
+    tool: async (_client, args, ctx) => {
       try {
         const response = await fetch(TX_RULES_URL, { signal: ctx.signal });
 
@@ -73,7 +77,7 @@ export function registerMCPExtensions(
           content: [
             {
               type: "text",
-              text: `# Cloudinary Transformation Rules Documentation\n\n${content}`
+              text: txReference(content, args.language)
             }
           ]
         };

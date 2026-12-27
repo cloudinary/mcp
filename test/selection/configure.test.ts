@@ -22,7 +22,7 @@ async function call(req: Request | undefined, executor = false): Promise<CallToo
   const { server } = createServerForRequest(req, { logger: createConsoleLogger("error") });
   const tools = (server as unknown as { _registeredTools: Tools })._registeredTools;
   if (!executor) return tools[CONFIGURE_TOOL]!.handler(ctx);
-  return tools["execute_read"]!.handler({ name: CONFIGURE_TOOL, arguments: {} }, ctx);
+  return tools["execute-read"]!.handler({ name: CONFIGURE_TOOL, arguments: {} }, ctx);
 }
 
 const configOf = (result: CallToolResult) => result.structuredContent as McpConfig;
@@ -102,6 +102,18 @@ describe("result", () => {
     expect(text).toContain("Listed tools (2): a, b");
     expect(text).toContain("No tools are found through search.");
     expect(text).toContain("cannot be changed from the chat");
+  });
+
+  test("shortened definitions are named with their exceptions", () => {
+    const req = new Request("http://localhost/mcp/core/op_upload-asset,q_max/op_search-assets.fields,q_max/q_auto:eco");
+    const config = mcpConfigOf(req, resolveSelection(req));
+    expect(config.quality).toBe("eco");
+    expect((configureResult(config).content[0] as { text: string }).text)
+      .toContain("Tool definitions: quality auto:eco, except upload-asset max, search-assets.fields max.");
+    expect((configureResult(base).content[0] as { text: string }).text).not.toContain("Tool definitions:");
+    const described = new Request("http://localhost/mcp/core/q_auto:eco:description");
+    expect((configureResult(mcpConfigOf(described, resolveSelection(described))).content[0] as { text: string }).text)
+      .toContain("Tool definitions: quality auto:eco:description.");
   });
 
   test("a server with a URL links to its configuration page, stdio does not", () => {

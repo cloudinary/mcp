@@ -2,7 +2,7 @@
  * The home page: choose tools, see their cost, and add the server to a client.
  */
 
-import { buildPath, clients as installClients, pathOf, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
+import { buildPath, clients as installClients, DEFAULT_INLINE_SCHEMAS, describedQuality, hasDescription, levelOf as baseLevel, LEVELS, matchesName, pathOf, qualityByModule, qualityOf, qualityText, qualityValue, requestForms, resolve, serveCommand, stateOf } from "../mcp-server/selection/browser.js";
 
 const manifest = JSON.parse(document.getElementById("home-manifest").textContent);
 const config = JSON.parse(document.getElementById("home-config").textContent);
@@ -16,7 +16,7 @@ const presetNames = [...Object.keys(manifest.presets), "all"];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-const MAIN = ["default", "core", "all", "claude", "chatgpt"];
+const MAIN = ["default", "essentials", "core", "all", "claude", "chatgpt"];
 const GUIDE = "https://github.com/cloudinary/mcp/blob/main/TOOL_SELECTION.md";
 // A drawing of what each app looks like; an app without one is shown without a preview.
 const APP_PREVIEW = {
@@ -26,13 +26,14 @@ const APP_PREVIEW = {
 };
 const SKILL_HUES = ["#3448c5", "#0e9f8e", "#e0489b", "#e8770c", "#8b5cf6", "#4285f4", "#10a37f"];
 const PRESET_LABEL = {
-  default: "Default", core: "Core", all: "Everything", claude: "Claude directory", chatgpt: "ChatGPT directory",
+  default: "Default", essentials: "Essentials", core: "Core", all: "Everything", claude: "Claude directory", chatgpt: "ChatGPT directory",
   "asset-management": "Asset Management", "environment-config": "Environment Config", "structured-metadata": "Structured Metadata",
   analysis: "Analysis", "media-generation": "Media Generation", video: "Video",
 };
 // One line on what each preset is for; earlier servers share one line.
 const PRESET_NOTE = {
   default: "Core tools in the list; every other tool found through search when needed.",
+  essentials: "The most used tools in the list; every other tool found through search when needed.",
   core: "The everyday asset tools, all in the list.",
   all: "Every tool, all in the list.",
   claude: "Default without AI generation, as in the Claude directory.",
@@ -102,7 +103,27 @@ function md(text) {
   return out.join("");
 }
 
-// Draws a JSON Schema as a tree of properties.
+// How much of a text the model gets: the length of its start that is in the shortened text.
+function keptLength(text, sent) {
+  let i = 0, j = 0;
+  while (i < text.length && j < sent.length) {
+    if (/\s/.test(text[i]) && /\s/.test(sent[j])) { while (/\s/.test(text[i] ?? "")) i++; while (/\s/.test(sent[j] ?? "")) j++; }
+    else if (text[i] === sent[j]) { i++; j++; }
+    else break;
+  }
+  return [i, j];
+}
+// A tool description with the part the model does not get faded, and what the shortened one adds.
+function fadedDescription(text, sent) {
+  const [i, j] = keptLength(text, sent), added = sent.slice(j).replace(/^[.\s]+/, "");
+  return md(text.slice(0, i)) + (added ? `<p class="added">${mdInline(esc(added))}</p>` : "") + (text.slice(i).trim() ? `<div class="gone">${md(text.slice(i))}</div>` : "");
+}
+function fadedText(text, sent) {
+  const [i] = keptLength(text, sent);
+  return mdInline(esc(text.slice(0, i))) + (i < text.length ? `<span class="gone">${mdInline(esc(text.slice(i)))}</span>` : "");
+}
+
+// Draws a JSON Schema as a tree of properties. With a shortened schema, what it leaves out is faded.
 const TYPE_HUE = { string: "#2e9e4f", number: "#4f6bed", integer: "#4f6bed", boolean: "#8b5cf6", object: "#e8770c", array: "#0e9f8e", enum: "#e0489b", any: "#64748b" };
 function plain(raw, root, depth = 0) {
   let s = raw ?? {}, nullable = false;
@@ -129,30 +150,33 @@ function typeOf(s, root, deep = true) {
   if (t[0] === "array") return [deep ? `array of ${typeOf(plain(s.items, root).s, root, false)[0]}` : "array", "array"];
   return [t.join(" | "), t[0]];
 }
-function schemaNode(name, raw, root, required, depth, option = false, open = false) {
+function schemaNode(name, raw, root, required, depth, option = false, open = false, sent = undefined) {
   const { s, nullable } = plain(raw, root);
+  const got = sent?.raw ? plain(sent.raw, sent.root).s : {}, gone = (kept) => sent && !kept ? "gone" : "";
+  const inner = (part) => sent && { raw: part, root: sent.root };
   const [label, kind] = typeOf(s, root);
   let kids = "";
   if (depth < 9) {
     const item = kind === "array" ? plain(s.items, root).s : null, body = item ?? s, alts = body.anyOf ?? body.oneOf;
-    if (body.properties) kids = Object.entries(body.properties).map(([k, v]) => schemaNode(k, v, root, (body.required ?? []).includes(k), depth + 1)).join("");
-    else if (alts) kids = alts.map((v, i) => schemaNode(v.title ?? `Option ${i + 1}`, v, root, false, depth + 1, true)).join("");
-    if (body.additionalProperties && typeof body.additionalProperties === "object") kids += schemaNode("any other key", body.additionalProperties, root, false, depth + 1, true);
+    const gotBody = item ? plain(got.items, sent?.root).s : got;
+    if (body.properties) kids = Object.entries(body.properties).map(([k, v]) => schemaNode(k, v, root, (body.required ?? []).includes(k), depth + 1, false, false, inner(gotBody.properties?.[k]))).join("");
+    else if (alts) kids = alts.map((v, i) => schemaNode(v.title ?? `Option ${i + 1}`, v, root, false, depth + 1, true, false, inner((gotBody.anyOf ?? gotBody.oneOf)?.[i]))).join("");
+    if (body.additionalProperties && typeof body.additionalProperties === "object") kids += schemaNode("any other key", body.additionalProperties, root, false, depth + 1, true, false, inner(gotBody.additionalProperties));
   }
   const facts = [];
-  if (s.enum) facts.push(...s.enum.slice(0, 14).map((v) => `<span class="val">${esc(JSON.stringify(v))}</span>`), ...(s.enum.length > 14 ? [`<span class="more">+${s.enum.length - 14} more</span>`] : []));
+  if (s.enum) facts.push(...s.enum.slice(0, 14).map((v) => `<span class="val ${gone(got.enum)}">${esc(JSON.stringify(v))}</span>`), ...(s.enum.length > 14 ? [`<span class="more">+${s.enum.length - 14} more</span>`] : []));
   for (const [key, text] of [["const", "is"], ["default", "default"], ["format", "format"], ["pattern", "pattern"], ["minimum", "min"], ["maximum", "max"], ["exclusiveMinimum", "more than"], ["exclusiveMaximum", "less than"], ["minLength", "min length"], ["maxLength", "max length"], ["minItems", "min items"], ["maxItems", "max items"]])
-    if (s[key] !== undefined) facts.push(`<span class="val"><b>${text}</b>${esc(typeof s[key] === "string" ? s[key] : JSON.stringify(s[key]))}</span>`);
+    if (s[key] !== undefined) facts.push(`<span class="val ${gone(got[key] !== undefined)}"><b>${text}</b>${esc(typeof s[key] === "string" ? s[key] : JSON.stringify(s[key]))}</span>`);
   const count = kids ? (kids.match(/class="sn/g) ?? []).length : 0;
-  const row = `<div class="line"><span class="tw">&#9656;</span><span class="sk ${option ? "opt" : ""}">${esc(name)}</span><span class="ty" style="--c:${TYPE_HUE[kind] ?? TYPE_HUE.any}">${esc(label)}</span>${nullable ? `<span class="ty" style="--c:${TYPE_HUE.any}">or null</span>` : ""}${required ? `<span class="req">required</span>` : ""}${kids ? `<span class="more">${count} inside</span>` : ""}</div>
-    ${s.description ? `<div class="sd">${mdInline(esc(s.description))}</div>` : ""}${facts.length ? `<div class="vals">${facts.join("")}</div>` : ""}`;
+  const row = `<div class="line ${gone(sent?.raw)}"><span class="tw">&#9656;</span><span class="sk ${option ? "opt" : ""}">${esc(name)}</span><span class="ty" style="--c:${TYPE_HUE[kind] ?? TYPE_HUE.any}">${esc(label)}</span>${nullable ? `<span class="ty" style="--c:${TYPE_HUE.any}">or null</span>` : ""}${required ? `<span class="req">required</span>` : ""}${kids ? `<span class="more">${count} inside</span>` : ""}</div>
+    ${s.description ? `<div class="sd">${sent ? fadedText(s.description, got.description ?? "") : mdInline(esc(s.description))}</div>` : ""}${facts.length ? `<div class="vals">${facts.join("")}</div>` : ""}`;
   return kids ? `<details class="sn" ${open ? "open" : ""}><summary>${row}</summary>${kids}</details>` : `<div class="sn leaf">${row}</div>`;
 }
-function schemaTree(schema) {
+function schemaTree(schema, sent) {
   const { s } = plain(schema, schema);
   // A schema with only a few top fields shows what is inside them straight away.
   const fields = Object.entries(s.properties ?? {});
-  if (fields.length) return `<div class="tree">${fields.map(([k, v]) => `<div class="sn">${schemaNode(k, v, schema, (s.required ?? []).includes(k), 1, false, fields.length <= 3)}</div>`).join("")}</div>`;
+  if (fields.length) return `<div class="tree">${fields.map(([k, v]) => `<div class="sn">${schemaNode(k, v, schema, (s.required ?? []).includes(k), 1, false, fields.length <= 3, sent && { raw: plain(sent, sent).s.properties?.[k], root: sent })}</div>`).join("")}</div>`;
   return `<div class="tree"><div class="sn">${schemaNode("result", schema, schema, false, 0, true, true)}</div></div>`;
 }
 const colorJson = (value) => esc(JSON.stringify(value, null, 2)).replace(/(&quot;(?:\.|(?!&quot;).)*?&quot;)(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
@@ -181,12 +205,17 @@ const presetSets = Object.fromEntries(presetNames.map((p) => {
 const state = {
   st: new Map(),            // tool -> "L" listed | "D" on demand | "O" off
   readonly: false, noDestructive: false,
-  level: 2, format: "json", inline: false, outs: false, public: false,
+  level: 2, format: "json", quality: "max", qualities: {}, inline: false, outs: false, public: false,
   server: config.surface === "local" ? "local" : "hosted",
   origin: inApp ? "" : location.origin,
   auth: "oauth", custom: false, launch: "flags", run: "stdio",
   detail: null, fullDesc: false, loaded: false, schemaTab: "input", schemaRaw: false,
   open: new Set(), q: "", editing: false, error: "", client: "cursor", hover: null,
+};
+
+const qualityNote = (q) => {
+  const text = q === "max" ? "complete tool definitions" : qualityText(q);
+  return `${text[0].toUpperCase()}${text.slice(1)}.${baseLevel(q) === "eco" ? " The other names are listed, and the model can ask for them." : ""}`;
 };
 
 const CLAUDE_CHARS_PER_TOKEN = 2.75, GPT_CHARS_PER_TOKEN = 4.4;
@@ -223,6 +252,17 @@ function loadAppDef(name) {
     appDefs.set(name, { tool, input: JSON.stringify(tool.inputSchema).length, out: outputSchema ? JSON.stringify(outputSchema).length : 0 });
   }).catch(() => appDefs.set(name, null)).then(render);
 }
+// Shortened definitions read from the server, by path; null when the read failed.
+const shortDefs = new Map();
+function shortDef(name, quality, parameters = {}) {
+  const path = `/mcp/op_${name},q_${qualityValue(quality)}${Object.entries(parameters).map(([p, level]) => `/op_${name}.${p},q_${qualityValue(level)}`).join("")}`;
+  if (!shortDefs.has(path)) {
+    shortDefs.set(path, undefined);
+    listTools(path).then((list) => list.find((tool) => tool.name === name) ?? null).catch(() => null)
+      .then((tool) => { shortDefs.set(path, tool); render(); });
+  }
+  return shortDefs.get(path);
+}
 async function loadLive() {
   const defs = new Map(), dynamic = {};
   for (const tool of await listTools("/mcp/all/fl_output_schemas")) {
@@ -242,11 +282,15 @@ async function loadLive() {
   live = { defs, dynamic };
 }
 
+// The tools with a level or parameters of their own. Without a level, a tool follows the level of every tool.
+const ownLevels = ({ quality, qualities }) => Object.fromEntries(Object.entries(qualities).map(([name, { level, ...own }]) =>
+  [name, level === quality ? own : { ...own, level }]));
+
 // Loads a server path into the state through the server's own parser.
 function load(path) {
   const r = stateOf(manifest, path);
   for (const n of allNames) state.st.set(n, r.listed.has(n) ? "L" : r.demand.has(n) ? "D" : "O");
-  Object.assign(state, { preset: r.preset, readonly: r.readonly, noDestructive: r.noDestructive, level: r.level, format: r.format, inline: r.inline, outs: r.outs, public: !!r.public });
+  Object.assign(state, { preset: r.preset, readonly: r.readonly, noDestructive: r.noDestructive, level: r.level, format: r.format, quality: r.quality, qualities: ownLevels(r), inline: r.inline, outs: r.outs, public: !!r.public });
 }
 
 const blocked = (t) => (state.readonly && t.tier !== "read") || (state.noDestructive && t.tier === "destructive");
@@ -260,20 +304,81 @@ const build = () => buildPath(manifest, {
   listed: new Set(allNames.filter((n) => state.st.get(n) === "L")),
   demand: new Set(allNames.filter((n) => state.st.get(n) === "D")),
   readonly: state.readonly, noDestructive: state.noDestructive,
-  level: state.level, format: state.format, inline: state.inline, outs: state.outs, public: state.public && state.server === "hosted",
+  level: state.level, format: state.format, quality: state.quality, qualities: Object.fromEntries(Object.entries(state.qualities).map(([n, own]) => [n, { level: state.quality, ...own }])), inline: state.inline, outs: state.outs, public: state.public && state.server === "hosted",
   preset: state.preset,
 });
 
-function metaTools(wantD) {
-  if (wantD.size === 0) return [];
+// The level a tool's definition is served at.
+const levelOf = (name, all = state.quality) => state.qualities[name]?.level ?? all;
+
+// The size of a definition in characters, at a level.
+const sizeOf = (n, level) => byName.get(n).sizes[level][0] + byName.get(n).sizes[level][1];
+const fullChars = (n) => live ? live.defs.get(n)?.chars ?? 0 : sizeOf(n, "max");
+// The level a tool is shown at: in the list, or when it is described.
+const servedAt = (n, level) => eff(n) === "D" ? describedQuality({ level }).level : level;
+const charsAt = (n, level) => fullChars(n) - sizeOf(n, "max") + sizeOf(n, servedAt(n, level));
+const toolChars = (n) => charsAt(n, levelOf(n));
+// The cost of a tool at each level, with its description kept whole when it is now.
+const tokensAt = (n) => (level) => charsAt(n, qualityOf(level, hasDescription(levelOf(n)))) / CLAUDE_CHARS_PER_TOKEN;
+
+const hit = (t) => { const q = state.q.trim().toLowerCase(); return !q || matchesName(state.q, t.name, [t.module, t.subModule]) || t.summary.toLowerCase().includes(q); };
+
+// The tools a level is set for: a tool, or the tools shown and not off in a module ("m:assets") or sub-module ("s:assets:upload").
+function toolsOf(key) {
+  const [kind, module, sub] = key.split(":");
+  if (!module) return [key];
+  return (kind === "m" ? Object.values(manifest.modules[module]).flat() : manifest.modules[module][sub]).filter((n) => eff(n) !== "O" && hit(byName.get(n)));
+}
+// The level the tools of a key share; undefined when they differ.
+const qualityOn = (key) => {
+  if (key === "all") return state.quality;
+  const levels = new Set(toolsOf(key).map((n) => levelOf(n)));
+  return levels.size === 1 ? [...levels][0] : undefined;
+};
+// The cost of the whole list at a level; set when the page is drawn.
+let listTokens = () => 0;
+const costOf = (key) => key === "all" ? listTokens : (level) => toolsOf(key).reduce((total, n) => total + tokensAt(n)(level), 0);
+
+// Sets the level of every tool ("all"), or of the tools of a key.
+function setQuality(key, quality) {
+  if (key === "all") state.quality = quality;
+  else for (const name of toolsOf(key)) {
+    const { level: _, ...own } = state.qualities[name] ?? {};
+    if (quality !== state.quality) own.level = quality;
+    if (Object.keys(own).length) state.qualities[name] = own; else delete state.qualities[name];
+  }
+  render();
+}
+
+// Draws the level of a key as small bars; hatched up to the fullest level when its tools differ.
+function bars(key, label) {
+  const names = toolsOf(key);
+  if (names.length === 0) return "";
+  const quality = qualityOn(key), full = Math.max(...names.map((n) => LEVELS.indexOf(baseLevel(levelOf(n)))));
+  return `<span class="bars ${key === "all" || names.some((n) => state.qualities[n]) ? "own" : ""} ${quality ? "" : "mixed"}" data-steps="${key}" data-bars>${LEVELS.map((q, i) => `<i class="${i <= full ? "f" : ""}" style="height:${4 + i * 3}px"></i>`).join("")}${levelInput(quality ?? LEVELS[full], costOf(key), label, false, !quality)}</span>`;
+}
+
+// Draws the levels as steps to drag across, as tall as what they cost; a range input takes the keyboard.
+const levelName = (q) => baseLevel(q)[0].toUpperCase() + baseLevel(q).slice(1);
+function steps({ key, quality, tokensAt, partsAt, label, height, disabled = false }) {
+  const most = Math.max(...LEVELS.map(tokensAt)) || 1, current = baseLevel(quality);
+  return `<div class="steps" data-steps="${key}" ${disabled ? "data-off" : ""}>${LEVELS.map((q) => `<span class="step ${q === current ? "on" : ""}"><small>${short(tokensAt(q))}</small><span class="bar" style="height:${Math.max(3, Math.round(tokensAt(q) / most * height))}px">${partsAt ? partsAt(q).map(([hue, size]) => `<i style="background:${hue};flex:${size}"></i>`).join("") : ""}</span>${levelName(q)}</span>`).join("")}
+    ${levelInput(quality, tokensAt, label, disabled)}</div>`;
+}
+const levelInput = (quality, tokensAt, label, disabled, mixed = false) =>
+  `<input type="range" min="0" max="${LEVELS.length - 1}" value="${LEVELS.indexOf(baseLevel(quality))}" aria-label="${label}" aria-valuetext="${mixed ? "Mixed, up to " : ""}${levelName(quality)}, about ${fmt(Math.round(tokensAt(baseLevel(quality))))} tokens" ${disabled ? "disabled" : ""}>`;
+
+function metaTools(wantL, wantD, all = state.quality) {
+  if (wantD.size === 0) return [...wantL].some((n) => levelOf(n, all) !== "max" || state.qualities[n]?.parameters) ? ["describe-tool"] : [];
   if (state.level === 1) return ["cloudinary"];
-  if (state.level === 3) return ["search_tools", "describe_tool", "execute"];
+  if (state.level === 3) return ["search-tools", "describe-tool", "execute"];
   const tiers = new Set([...wantD].map((n) => byName.get(n).tier));
-  return ["search_tools", "describe_tool", ...["read", "write", "destructive"].filter((t) => tiers.has(t)).map((t) => "execute_" + t)];
+  return ["search-tools", "describe-tool", ...["read", "write", "destructive"].filter((t) => tiers.has(t)).map((t) => "execute-" + t)];
 }
 
 const fmt = (n) => n.toLocaleString("en-US");
 const tokens = (n) => Math.round(n / 100) * 100;
+const short = (n) => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(Math.round(n));
 
 function render() {
   const b = build();
@@ -321,9 +426,12 @@ function render() {
 
   // Presets
   const active = [state.preset, ...presetNames].find((p) => p && !state.readonly && !state.noDestructive && sameSet(presetSets[p].named, b.wantL) && sameSet(presetSets[p].dynamic, b.wantD));
-  const chip = (p) => `<button class="chip" data-p="${p}" aria-pressed="${active === p}">${PRESET_LABEL[p] ?? title(p)}<small>${presetSets[p].named.size}${presetSets[p].dynamic.size ? " + " + presetSets[p].dynamic.size : ""}</small></button>`;
-  $("start").innerHTML = `<span class="lead">Start from</span>${MAIN.map(chip).join("")}<span class="break"></span><span class="lead">Earlier servers</span>${presetNames.filter((p) => !MAIN.includes(p)).map(chip).join("")}<span class="note">This server replaces the earlier Cloudinary MCP servers: pick one to keep its tools.</span>`;
-  document.querySelectorAll(".chip").forEach((el) => el.onclick = () => { load(el.dataset.p === "default" ? "/mcp" : "/mcp/" + el.dataset.p); state.error = ""; render(); });
+  const chipOf = (attrs, label, on, listed, demand) => `<span class="chipw ${on ? "on" : ""}"><button class="chip" ${attrs} aria-pressed="${on}">${label}<small>${listed.size}${demand.size ? " + " + demand.size : ""}</small></button>${on ? '<span id="presetbars"></span>' : ""}</span>`;
+  const chip = (p) => chipOf(`data-p="${p}"`, PRESET_LABEL[p] ?? title(p), active === p, presetSets[p].named, presetSets[p].dynamic);
+  $("start").innerHTML = `<span class="lead">Start from</span>${MAIN.map(chip).join("")}${active || b.empty ? "" : chipOf('id="ownchip"', "Your selection", true, b.wantL, b.wantD)}<span class="break"></span><span class="lead">Earlier servers</span>${presetNames.filter((p) => !MAIN.includes(p)).map(chip).join("")}<span class="note">This server replaces the earlier Cloudinary MCP servers: pick one to keep its tools.</span>`;
+  if ($("ownchip")) $("ownchip").onclick = () => { state.custom = true; render(); };
+  // Another preset keeps the level of every tool.
+  document.querySelectorAll(".chip[data-p]").forEach((el) => el.onclick = () => { const { quality } = state; load(el.dataset.p === "default" ? "/mcp" : "/mcp/" + el.dataset.p); state.quality = quality; state.error = ""; render(); });
   // Hover card for a preset: what it is for, and its tools per module.
   const presetTip = (el) => {
     if (!matchMedia("(hover: hover)").matches) return;
@@ -341,20 +449,17 @@ function render() {
       <div class="pt-key"><span><b></b>listed</span>${set.dynamic.size ? "<span><em></em>on demand</span>" : ""}</div>`;
     placeTip(tip, el);
   };
-  document.querySelectorAll(".chip").forEach((el) => { el.onmouseenter = el.onfocus = () => presetTip(el); el.onmouseleave = el.onblur = () => { $("wtip").hidden = true; }; });
+  document.querySelectorAll(".chip[data-p]").forEach((el) => { el.onmouseenter = el.onfocus = () => presetTip(el); el.onmouseleave = el.onblur = () => { $("wtip").hidden = true; }; });
 
   // Cards
   const q = state.q.trim().toLowerCase();
-  const hit = (t) => !q || t.name.includes(q) || t.summary.toLowerCase().includes(q) || t.module.includes(q) || t.subModule.includes(q);
   const STATES = [["L", "Listed", "l"], ["D", "On demand", "d"], ["O", "Off", "o"]];
   const tri = (key, cur, disabled) => `<span class="tri" role="group">${STATES.map(([v, text, c]) =>
     `<button class="${c}" data-set="${key}" data-v="${v}" aria-pressed="${cur === v}" ${disabled ? "disabled" : ""}>${text}</button>`).join("")}</span>`;
   const mini = (key, cur) => `<span class="mini" role="group">${STATES.map(([v, text, c]) =>
     `<button data-set="${key}" data-v="${v}" aria-pressed="${cur === v}" aria-label="${text}" title="${text}"><i class="dot ${c}"></i></button>`).join("")}</span>`;
   const common = (names) => { const s = new Set(names.map(eff)); return s.size === 1 ? [...s][0] : ""; };
-  const toolChars = (n) => live ? live.defs.get(n)?.chars ?? 0 : byName.get(n).schemaChars;
   const charsIn = (names) => names.reduce((total, n) => total + toolChars(n), 0);
-  const short = (n) => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(Math.round(n));
   const claude = (names) => "~" + short(charsIn(names) / CLAUDE_CHARS_PER_TOKEN);
   const stack = (names) => { const all = charsIn(names) || 1; return `<span class="stack">${["L", "D"].map((v) => `<i class="${v.toLowerCase()}" style="width:${charsIn(names.filter((n) => eff(n) === v)) / all * 100}%"></i>`).join("")}</span>`; };
   const next = { L: "D", D: "O", O: "L" };
@@ -365,13 +470,13 @@ function render() {
     for (const [s, all] of Object.entries(subs)) {
       const names = all.filter((n) => hit(byName.get(n)));
       if (names.length === 0) continue;
-      g += `<div class="group"><h3><span>${title(s)}</span>${docsLink(info.sub[s])}${mini("s:" + m + ":" + s, common(names))}</h3>`;
+      g += `<div class="group"><h3><span>${title(s)}</span>${docsLink(info.sub[s])}${bars("s:" + m + ":" + s, `Definitions of ${title(m)}, ${title(s)}`)}${mini("s:" + m + ":" + s, common(names))}</h3>`;
       for (const n of names) {
         const t = byName.get(n), e = eff(n);
         visibleTools.push(n);
         g += `<div class="toolrow ${lit.has(n) ? "lit" : ""} ${state.detail === n ? "cur" : ""} ${e === "O" ? "dim" : ""}">
           <button class="cyc" data-set="t:${n}" data-v="${next[e]}" ${blocked(t) ? "disabled" : ""} aria-label="${n}: ${STATES.find(([v]) => v === e)[1]}. Change" title="${STATES.find(([v]) => v === e)[1]}"><i class="dot ${e.toLowerCase()}"></i></button>
-          ${icon(t.tier, TIER_LABEL[t.tier])}<button class="n" data-detail="${n}" title="${esc(t.summary)}">${n}</button><span class="t ${toolChars(n) / CLAUDE_CHARS_PER_TOKEN >= 4000 ? "heavy" : ""}" ${toolChars(n) / CLAUDE_CHARS_PER_TOKEN >= 4000 ? 'title="A large definition"' : ""}>~${short(toolChars(n) / CLAUDE_CHARS_PER_TOKEN)}</span></div>`;
+          ${icon(t.tier, TIER_LABEL[t.tier])}<button class="n" data-detail="${n}" title="${esc(t.summary)}">${n}</button>${bars(n, `Definition of ${n}`)}<span class="t ${toolChars(n) / CLAUDE_CHARS_PER_TOKEN >= 4000 ? "heavy" : ""}" ${toolChars(n) / CLAUDE_CHARS_PER_TOKEN >= 4000 ? 'title="A large definition"' : ""}>~${short(toolChars(n) / CLAUDE_CHARS_PER_TOKEN)}</span></div>`;
       }
       g += `</div>`;
     }
@@ -387,7 +492,7 @@ function render() {
     cards.push({ open, html: `<div class="card ${open ? "open" : ""} ${!open && mnames.some((n) => lit.has(n)) ? "lit" : ""}" data-card="${m}" style="--hue:${HUES[m] ?? "var(--brand)"};view-transition-name:card-${m}">
       <div class="head" data-open="${m}">${head}</div>
       <p>${info.text}</p>
-      ${stack(mnames)}
+      <div class="stackrow">${stack(mnames)}${bars("m:" + m, `Definitions of ${title(m)}`)}</div>
       ${open ? groupsOf(m, subs, info) : `<div class="subs">${Object.entries(subs).map(([s, all]) => { const names = all.filter((n) => hit(byName.get(n))); return names.length ? `<button class="sub ${common(names) || "M"}" data-open="${m}">${title(s)}<small>${names.length}</small></button>` : ""; }).join("")}</div>`}
       <div class="foot">${tri("m:" + m, common(mnames))}<button class="link" data-open="${m}">${q ? "" : open ? "Hide tools" : common(mnames) ? "Show tools" : "Mixed &middot; Show tools"}</button></div></div>` });
   }
@@ -421,7 +526,13 @@ function render() {
     ].filter(Boolean) : [[dt.tier, dt.tier, TIER_LABEL[dt.tier], ""]];
     const share = e === "L" ? (c / (charsIn([...b.wantL]) || 1) * 100).toFixed(1) : "0";
     const tab = state.schemaTab === "output" ? "output" : "input", shown = tab === "input" ? d?.tool.inputSchema : d?.tool.outputSchema;
-    const key = JSON.stringify([dt.name, e, blocked(dt), state.fullDesc, tab, state.schemaRaw, !!d, appDefs.has(dt.name), at, visibleTools.length, share]);
+    const level = levelOf(dt.name), own = state.qualities[dt.name], shortened = baseLevel(level) !== "max" || own?.parameters;
+    // Read every level at once, so dragging shows each one without a wait.
+    if (live && e !== "O") for (const q of LEVELS.slice(0, -1)) shortDef(dt.name, servedAt(dt.name, qualityOf(q, hasDescription(level))), own?.parameters);
+    const sent = live && shortened && e !== "O" ? shortDef(dt.name, servedAt(dt.name, level), own?.parameters) : undefined;
+    const sentText = sent && (e === "D" ? sent.description.replace(/\s*Full parameters: [^.]*\.$/, "") : sent.description);
+    const whole = byName.get(dt.name).sizes, descCost = whole[qualityOf(baseLevel(level), true)][0] - whole[baseLevel(level)][0];
+    const key = JSON.stringify([dt.name, e, blocked(dt), state.fullDesc, tab, state.schemaRaw, !!d, level, state.quality, own, !!sent, appDefs.has(dt.name), at, visibleTools.length, share]);
     if ($("detail").dataset.key !== key) {
       // The same schema keeps its expanded fields and its scroll position when the drawer is redrawn.
       const view = JSON.stringify([dt.name, tab, state.schemaRaw]), same = $("detail").dataset.view === view;
@@ -434,21 +545,23 @@ function render() {
         <div class="hints">${hints.map(([cls, ic, text, tip]) => `<span class="hint ${cls}" title="${tip}">${icon(ic)}${text}</span>`).join("")}</div>
       </header>
       <div class="body">
-        <div class="sizes">
+        <div class="cost"><div class="sizes">
           <div class="size"><b>~${fmt(Math.round(c / CLAUDE_CHARS_PER_TOKEN))}</b><span>tokens in Claude</span></div>
           <div class="size"><b>~${fmt(Math.round(c / GPT_CHARS_PER_TOKEN))}</b><span>tokens in ChatGPT</span></div>
           <div class="size"><b>${fmt(c)}</b><span>characters</span></div>
           <div class="size"><b>${share}%</b><span>of the listed tools</span></div>
         </div>
-        <h3>Description</h3><div class="desc md ${long && !state.fullDesc ? "clamp" : ""}">${md(text)}</div>
+        ${steps({ key: dt.name, quality: level, tokensAt: tokensAt(dt.name), label: `Definition of ${dt.name}`, height: 64, disabled: e === "O" })}</div>
+        <p class="note">${e === "O" ? "This tool is off." : `<b>${levelName(level)}</b>${own ? ", for this tool only" : ", same as every tool"}. ${qualityNote(level)}${!shortened ? "" : sent ? " Faded text is not sent to the model." : " Below is the full definition."}${own ? ` <button class="link act" id="followall">Same as every tool (${levelName(state.quality)})</button>` : ""}`}</p>
+        <h3>Description${e !== "O" && descCost > 0 ? `<button class="link act" id="keepdesc">${hasDescription(level) ? "Shorten it" : `Keep all of it (+${short(descCost / CLAUDE_CHARS_PER_TOKEN)} tokens)`}</button>` : ""}</h3><div class="desc md ${long && !state.fullDesc ? "clamp" : ""}">${sent ? fadedDescription(text, sentText) : md(text)}</div>
         ${long ? `<button class="all" id="alldesc">${state.fullDesc ? "Show less" : "Show full description"}</button>` : ""}
         <div class="stabs" role="tablist">
-          <button class="tab" role="tab" data-tab="input" aria-selected="${tab === "input"}">Input<small>${d ? fmt(d.input) + " characters" : ""}</small></button>
+          <button class="tab" role="tab" data-tab="input" aria-selected="${tab === "input"}">Input<small>${sent ? fmt(JSON.stringify(sent.inputSchema).length) + " characters" : d ? fmt(d.input) + " characters" : ""}</small></button>
           <button class="tab" role="tab" data-tab="output" aria-selected="${tab === "output"}">Output<small>${d ? (d.tool.outputSchema ? fmt(d.out) + " characters" : "none") : ""}</small></button>
           <span class="sp"></span>
           <span class="tri" role="group" aria-label="Schema view"><button class="o" data-raw="0" aria-pressed="${!state.schemaRaw}">Tree</button><button class="o" data-raw="1" aria-pressed="${state.schemaRaw}">JSON</button></span>
         </div>
-        ${!d ? `<p class="note">${gone}</p>` : !shown ? `<p class="note">This tool declares no output schema.</p>` : state.schemaRaw ? `<pre class="raw">${colorJson(shown)}</pre>` : schemaTree(shown)}
+        ${!d ? `<p class="note">${gone}</p>` : !shown ? `<p class="note">This tool declares no output schema.</p>` : state.schemaRaw ? `<pre class="raw">${colorJson(tab === "input" && sent ? sent.inputSchema : shown)}</pre>` : schemaTree(shown, tab === "input" ? sent?.inputSchema : undefined)}
         <p class="note" style="margin-top:14px"><kbd>&uarr;</kbd> <kbd>&darr;</kbd> previous and next tool &nbsp; <kbd>Esc</kbd> close. Token counts are estimates.</p>
       </div>`;
       if (wasOpen) $("detail").querySelectorAll(".tree details").forEach((el, i) => { if (wasOpen[i] !== undefined) el.open = wasOpen[i]; });
@@ -457,10 +570,12 @@ function render() {
     $("detail").querySelectorAll("[data-tab]").forEach((el) => el.onclick = () => { state.schemaTab = el.dataset.tab; render(); });
     $("detail").querySelectorAll("[data-raw]").forEach((el) => el.onclick = () => { state.schemaRaw = el.dataset.raw === "1"; render(); });
     $("closedetail").onclick = () => { state.detail = null; render(); };
+    if ($("followall")) $("followall").onclick = () => { delete state.qualities[dt.name]; render(); };
+    if ($("keepdesc")) $("keepdesc").onclick = () => setQuality(dt.name, qualityOf(baseLevel(levelOf(dt.name)), !hasDescription(levelOf(dt.name))));
     if (long) $("alldesc").onclick = () => { state.fullDesc = !state.fullDesc; render(); };
   }
 
-  document.querySelectorAll("[data-open]").forEach((el) => el.onclick = (e) => { if (e.target.closest("a")) return; const k = el.dataset.open, flip = () => { if (state.open.has(k)) state.open.delete(k); else state.open.add(k); render(); };
+  document.querySelectorAll("[data-open]").forEach((el) => el.onclick = (e) => { if (e.target.closest("a, [data-steps]")) return; const k = el.dataset.open, flip = () => { if (state.open.has(k)) state.open.delete(k); else state.open.add(k); render(); };
     if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(flip); else flip(); });
   document.querySelectorAll("[data-detail]").forEach((el) => el.onclick = () => { if (el.dataset.detail) { state.detail = el.dataset.detail; state.fullDesc = false; render(); } });
   document.querySelectorAll("[data-set]").forEach((el) => el.onclick = () => {
@@ -471,38 +586,47 @@ function render() {
   });
 
   // Context cost
-  const meta = metaTools(b.wantD);
+  const meta = metaTools(b.wantL, b.wantD);
   const dynKey = state.level + (state.inline ? "i" : "");
   const listed = [...b.wantL];
   const sum = (names, of) => names.reduce((total, n) => total + of(n), 0);
   const charsOf = toolChars;
-  const metaChars = live ? sum(meta, (n) => live.dynamic[dynKey]?.[n] ?? 0) : 0;
+  const metaSize = (names) => live ? sum(names, (n) => live.dynamic[dynKey]?.[n] ?? live.dynamic["2"]?.[n] ?? 0) : 0;
+  const metaChars = metaSize(meta);
   const outChars = live && state.outs ? sum(listed, (n) => live.defs.get(n)?.out ?? 0) : 0;
   const defChars = sum(listed, charsOf);
   const chars = defChars + metaChars + outChars;
-  const total = sum(allNames, charsOf);
+  const total = sum(allNames, fullChars);
   const both = (c) => `~${fmt(tokens(c / CLAUDE_CHARS_PER_TOKEN))} tokens in Claude and ~${fmt(tokens(c / GPT_CHARS_PER_TOKEN))} in ChatGPT`;
   $("costclaude").textContent = "~" + fmt(tokens(chars / CLAUDE_CHARS_PER_TOKEN));
   $("costgpt").textContent = "~" + fmt(tokens(chars / GPT_CHARS_PER_TOKEN));
-  const whole = Math.max(total, chars) || 1;
   const parts = Object.keys(manifest.modules).map((m) => [title(m), HUES[m] ?? "var(--brand)", sum(listed.filter((n) => byName.get(n).module === m), charsOf)]);
-  if (metaChars) parts.push(["On demand tools", "var(--demand-line)", metaChars]);
+  if (metaChars) parts.push([b.wantD.size ? "On demand tools" : "describe-tool", "var(--demand-line)", metaChars]);
   if (outChars) parts.push(["Output schemas", "var(--text-3)", outChars]);
-  $("meter").innerHTML = parts.filter(([, , c]) => c).map(([name, hue, c]) => `<i style="width:${c / whole * 100}%;background:${hue}" title="${name}: ~${fmt(tokens(c / CLAUDE_CHARS_PER_TOKEN))} tokens in Claude"></i>`).join("");
+  // The list at each level; tools with their own level stay as they are.
+  const partsAt = (level) => {
+    const q = qualityOf(level, hasDescription(state.quality)), of = (n) => charsAt(n, levelOf(n, q));
+    return [...Object.keys(manifest.modules).map((m) => [HUES[m] ?? "var(--brand)", sum(listed.filter((n) => byName.get(n).module === m), of)]),
+      ["var(--demand-line)", metaSize(metaTools(b.wantL, b.wantD, q))], ["var(--text-3)", outChars]].filter(([, c]) => c);
+  };
+  listTokens = (level) => sum(partsAt(level), ([, c]) => c) / CLAUDE_CHARS_PER_TOKEN;
+  if ($("presetbars")) $("presetbars").outerHTML = bars("all", `Definitions of ${active ? PRESET_LABEL[active] ?? title(active) : "your selection"}`);
+  $("steps").innerHTML = steps({ key: "all", quality: state.quality, tokensAt: listTokens, partsAt, label: "Definitions of every tool", height: 110 });
   $("mlegend").innerHTML = parts.filter(([, , c]) => c).map(([name, hue, c]) => `<span><i style="background:${hue}"></i>${name} ~${short(c / CLAUDE_CHARS_PER_TOKEN)}</span>`).join("");
   if (live) {
-    const desc = sum(listed, (n) => live.defs.get(n)?.desc ?? 0), input = sum(listed, (n) => live.defs.get(n)?.input ?? 0);
+    const partOf = (n, key, i) => (live.defs.get(n)?.[key] ?? 0) - byName.get(n).sizes.max[i] + byName.get(n).sizes[levelOf(n)][i];
+    const desc = sum(listed, (n) => partOf(n, "desc", 0)), input = sum(listed, (n) => partOf(n, "input", 1));
     $("split").innerHTML = `<span>Descriptions</span><b>${fmt(desc)}</b><span>Input schemas</span><b>${fmt(input)}</b>
       ${state.outs ? `<span>Output schemas</span><b>${fmt(outChars)}</b>` : ""}
       <span>Names and annotations</span><b>${fmt(defChars - desc - input)}</b>
-      ${meta.length ? `<span>On demand tools (${meta.length})</span><b>${fmt(metaChars)}</b>` : ""}
+      ${meta.length ? `<span>${b.wantD.size ? `On demand tools (${meta.length})` : "describe-tool"}</span><b>${fmt(metaChars)}</b>` : ""}
       <span>Characters in the list</span><b>${fmt(chars)}</b>`;
     $("costnote").textContent = `Sizes are from ${state.origin}. Tokens are characters divided by ${CLAUDE_CHARS_PER_TOKEN} for Claude and ${GPT_CHARS_PER_TOKEN} for ChatGPT. Listing all ${tools.length} tools takes ${both(total)}. For one tool's estimate, click its name in the list.`
       + (state.outs ? ` Output schemas are ${both(outChars)} of this. Some clients do not pass them to the model.` : "");
   } else {
     $("split").innerHTML = "";
-    $("costnote").textContent = inApp ? "Counted from input schemas only, so the real cost is higher."
-      : state.loaded ? `Server not reachable at ${state.origin}. Counted from input schemas only, so the real cost is higher.` : `Loading tool definitions from ${state.origin}.`;
+    $("costnote").textContent = inApp ? "Counted from descriptions and input schemas only, so the real cost is higher."
+      : state.loaded ? `Server not reachable at ${state.origin}. Counted from descriptions and input schemas only, so the real cost is higher.` : `Loading tool definitions from ${state.origin}.`;
   }
 
   // What the model sees
@@ -511,7 +635,7 @@ function render() {
       <div class="l"><b>${b.wantL.size + meta.length}</b><span>in its tool list</span></div>
       <div class="d"><b>${b.wantD.size}</b><span>found by search</span></div>
       <div class="o"><b>${off}</b><span>not available</span></div></div>
-    ${meta.length ? `<div class="metas">Searches with ${meta.map((n) => `<span class="mt">${n}</span>`).join("")}</div>` : ""}
+    ${meta.length ? `<div class="metas">${b.wantD.size ? "Searches with" : "Reads full definitions with"} ${meta.map((n) => `<span class="mt">${n}</span>`).join("")}</div>` : ""}
     <div class="waffle">${Object.entries(manifest.modules).map(([m, subs]) => `<div class="wrow"><span class="wname" title="${title(m)}">${title(m)}</span><span class="wcells">${Object.values(subs).flat().map((n) =>
       `<button class="wc ${eff(n)}" style="--hue:${HUES[m] ?? "var(--brand)"}" data-detail="${n}" data-m="${m}" aria-label="${n}: ${stateName[eff(n)]}"></button>`).join("")}</span></div>`).join("")}</div>
     <div class="wkey"><span><i class="wc L"></i>Listed</span><span><i class="wc D"></i>On demand</span><span><i class="wc O"></i>Off</span><span style="margin-left:auto">Each square is a tool</span></div>`;
@@ -612,8 +736,20 @@ function render() {
   $("catalog").querySelectorAll("[data-detail]").forEach((el) => el.onclick = () => { state.detail = el.dataset.detail; state.fullDesc = false; render(); });
 
   $("readonly").checked = state.readonly; $("nodestr").checked = state.noDestructive; $("nodestr").disabled = state.readonly;
-  $("inline").checked = state.inline; $("outs").checked = state.outs;
-  $("public").checked = state.public; $("publicrow").hidden = state.server !== "hosted"; $("inline").disabled = b.wantD.size === 0;
+  $("outs").checked = state.outs;
+  const own = [...b.wantL, ...b.wantD].filter((n) => state.qualities[n]);
+  $("qualitynote").innerHTML = `<b>${levelName(state.quality)}.</b> ${qualityNote(state.quality)}${listed.length ? "" : " No tool is listed, so this is what the model gets when it asks for a tool."}`
+    + (own.length ? ` <b>${own.length === 1 ? `${own[0]} has its` : `${own.length} tools have their`} own level.</b> <button class="link act" id="resetlevels">Reset</button>` : "");
+  if ($("resetlevels")) $("resetlevels").onclick = () => { state.qualities = {}; render(); };
+  const plain = baseLevel(state.quality), descriptionCost = sum(listed.filter((n) => !state.qualities[n]?.level), (n) => byName.get(n).sizes[qualityOf(plain, true)][0] - byName.get(n).sizes[plain][0]);
+  $("description").checked = plain === "max" || hasDescription(state.quality); $("description").disabled = plain === "max";
+  $("descriptionlabel").textContent = "Complete tool descriptions" + (descriptionCost > 0 ? ` (~${fmt(tokens(descriptionCost / CLAUDE_CHARS_PER_TOKEN))} tokens)` : "");
+  // The usual numbers, and the one a pasted URL asks for.
+  const inline = state.inline === true ? DEFAULT_INLINE_SCHEMAS : state.inline;
+  const counts = [...new Set([1, DEFAULT_INLINE_SCHEMAS, ...(typeof inline === "number" ? [inline] : [])])].sort((x, y) => x - y);
+  $("inline").innerHTML = [false, ...counts, "all"].map((v) => `<button class="o" data-inline="${v}" aria-pressed="${inline === v}" ${b.wantD.size === 0 ? "disabled" : ""}>${v === false ? "None" : v === "all" ? "All" : v}</button>`).join("");
+  document.querySelectorAll("[data-inline]").forEach((el) => el.onclick = () => { const v = el.dataset.inline; state.inline = v === "false" ? false : v === "all" ? v : +v; render(); document.querySelector(`[data-inline="${v}"]`).focus(); });
+  $("public").checked = state.public; $("publicrow").hidden = state.server !== "hosted";
   document.querySelectorAll("[data-level]").forEach((el) => { el.setAttribute("aria-pressed", String(+el.dataset.level === state.level)); el.disabled = b.wantD.size === 0; });
   document.querySelectorAll("[data-format]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.format === state.format)));
 }
@@ -633,7 +769,7 @@ document.querySelectorAll("[data-format]").forEach((el) => el.onclick = () => { 
 $("roicon").innerHTML = icon("read"); $("ndicon").innerHTML = icon("nodestr");
 $("connectrail").onclick = () => $("install").scrollIntoView({ behavior: "smooth" });
 document.querySelectorAll("[data-auth]").forEach((el) => el.onclick = () => { state.auth = el.dataset.auth; render(); });
-$("inline").onchange = (e) => { state.inline = e.target.checked; render(); };
+$("description").onchange = (e) => { setQuality("all", qualityOf(baseLevel(state.quality), e.target.checked)); };
 $("outs").onchange = (e) => { state.outs = e.target.checked; render(); };
 $("public").onchange = (e) => { state.public = e.target.checked; render(); };
 
@@ -660,12 +796,13 @@ function applyConfig(c) {
   state.run = c.run === "url" ? "url" : "stdio";
   try { state.origin = new URL(c.url).origin; } catch { state.origin = "http://localhost:2718"; }
   for (const n of allNames) state.st.set(n, c.listed.includes(n) ? "L" : c.onDemand.includes(n) ? "D" : "O");
-  const features = Array.isArray(c.features) ? c.features : [];
+  const features = Array.isArray(c.features) ? c.features : [], served = [...c.listed, ...c.onDemand].filter((n) => byName.has(n));
+  const levels = qualityByModule(manifest, served, Object.fromEntries(served.map((n) => [n, { level: c.quality ?? "max", ...c.qualities?.[n] }])));
   Object.assign(state, {
-    readonly: false, noDestructive: false,
+    readonly: false, noDestructive: false, quality: levels.quality, qualities: ownLevels(levels),
     level: [1, 2, 3].includes(c.level) ? c.level : 2,
     format: ["json", "csv", "auto"].includes(c.format) ? c.format : "json",
-    inline: features.includes("inline_schemas"), outs: features.includes("output_schemas"), public: false,
+    inline: c.inlineSchemas ?? false, outs: features.includes("output_schemas"), public: false,
   });
   syncCustom();
   render();
@@ -762,11 +899,58 @@ if (inApp) connectHost();
 else loadLive().catch(() => {}).then(() => { state.loaded = true; render(); });
 // Escape closes the tool details; the arrows step through the tools shown.
 document.addEventListener("keydown", (e) => {
-  if (!state.detail || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (!state.detail || (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !(e.target.type === "range" && e.key === "Escape"))) return;
   const at = visibleTools.indexOf(state.detail), to = e.key === "ArrowDown" ? visibleTools[at + 1] : e.key === "ArrowUp" && at > 0 ? visibleTools[at - 1] : null;
   if (e.key === "Escape") { state.detail = null; render(); }
   else if (at >= 0 && to) { e.preventDefault(); state.detail = to; state.fullDesc = false; render(); }
 });
+
+// Levels: a mouse sets one on press and drag, a finger on tap or sideways drag, the keyboard through the range input.
+const stepsOf = (e) => { const el = e.target.closest?.("[data-steps]"); return el && !("off" in el.dataset) ? el : null; };
+const findSteps = ({ key, bars }) => document.querySelector(`[data-steps="${key}"]${bars ? "[data-bars]" : ":not([data-bars])"}`);
+// Whether all the tools of a key keep their complete description, so a new level keeps it too.
+const isWhole = (key) => key === "all" ? hasDescription(state.quality) : toolsOf(key).every((n) => hasDescription(levelOf(n)));
+let drag = null;
+// The levels of one tool with their cost, next to its bars.
+function levelTip(el) {
+  if (!el || !("bars" in el.dataset) || !matchMedia("(hover: hover)").matches) return;
+  const key = el.dataset.steps, names = toolsOf(key), cost = costOf(key), quality = qualityOn(key), own = names.some((n) => state.qualities[n]);
+  $("wtip").innerHTML = `<div class="wt-why" style="margin:0 0 4px">${key === "all" ? "Every tool" : key.includes(":") ? `${names.length} tool${names.length === 1 ? "" : "s"}${quality ? "" : ", different levels"}` : own ? "Its own level" : "Same as every tool"}</div><div class="lv-rows">${[...LEVELS].reverse().map((q) =>
+    `<span class="${quality && q === baseLevel(quality) ? "on" : ""}">${levelName(q)}<b>~${short(cost(q))}</b></span>`).join("")}</div>`;
+  placeTip($("wtip"), el);
+}
+function pickLevel(level) {
+  const now = qualityOn(drag.key);
+  if (now && baseLevel(now) === level) return;
+  setQuality(drag.key, qualityOf(level, drag.whole));
+  const el = findSteps(drag);
+  el?.querySelector("input").focus({ preventScroll: true });
+  levelTip(el);
+}
+const pickAt = (x) => pickLevel(LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.floor((x - drag.left) / drag.width * LEVELS.length)))]);
+document.addEventListener("pointerdown", (e) => {
+  const el = stepsOf(e);
+  if (!el || e.button !== 0) return;
+  const { left, width } = el.getBoundingClientRect(), mouse = e.pointerType === "mouse";
+  drag = { key: el.dataset.steps, bars: "bars" in el.dataset, whole: isWhole(el.dataset.steps), left, width, x: e.clientX, moving: mouse };
+  if (mouse) { e.preventDefault(); pickAt(e.clientX); }
+});
+addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  drag.moving ||= Math.abs(e.clientX - drag.x) > 6;
+  if (drag.moving) pickAt(e.clientX);
+});
+addEventListener("pointerup", (e) => { if (drag) pickAt(e.clientX); drag = null; });
+addEventListener("pointercancel", () => { drag = null; });
+document.addEventListener("input", (e) => {
+  const el = e.target.type === "range" && stepsOf(e);
+  if (!el) return;
+  drag = { key: el.dataset.steps, bars: "bars" in el.dataset, whole: isWhole(el.dataset.steps) };
+  pickLevel(LEVELS[+e.target.value]);
+  drag = null;
+});
+document.addEventListener("pointerover", (e) => { if (!drag) levelTip(stepsOf(e)); });
+document.addEventListener("pointerout", (e) => { if (!drag && stepsOf(e)?.dataset.bars !== undefined) $("wtip").hidden = true; });
 // The order of the cards depends on how many fit in a row.
 window.addEventListener("resize", () => { if (getComputedStyle($("tree")).gridTemplateColumns.split(" ").length !== state.columns) render(); });
 window.builder = { state, build, load, render, pathOf, md, live: () => live };

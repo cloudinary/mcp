@@ -5,27 +5,29 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type { CloudinaryCore } from "../../core.js";
-import {
-  mcpInputSchema,
-  type MCPServerContext,
-  mcpServerContext,
-} from "../shared.js";
+import { type MCPServerContext, mcpServerContext } from "../shared.js";
 import type { CatalogEntry, Tier } from "./catalog.js";
-import { normalize } from "./names.js";
-import type { DynamicLevel } from "./selection.js";
+import { matchesName, nameKey, withoutClientPrefix, wordsOf } from "./names.js";
+import { findParameters, inputSchemaOf, type JsonSchema, parametersOf } from "./parameters.js";
+import { definitionOf, parameterSchemaOf, summary, unknownArguments, validateArguments } from "./quality.js";
+import { describedQuality, type DynamicLevel, FULL, type InlineSchemas, type Level, levelOf, qualityFor, readQuality, type ToolQuality } from "./selection.js";
 
 export type DynamicOptions = {
   level: DynamicLevel;
-  // Return the input schema of the best search hits.
-  inlineSchemas: boolean;
+  // How many of the best search hits carry their input schema; none when absent.
+  inlineSchemas?: InlineSchemas | undefined;
   // The app resource of an executor, when it can run a tool with an app.
   appUriOf?: (executor: string) => string | undefined;
   // Tools the executors run that search and describe leave out.
   hidden?: CatalogEntry[];
+  // Tools in the tool list, which describe also covers.
+  listed?: CatalogEntry[];
+  // How much of each definition is shown; in full when a tool is absent.
+  quality?: Record<string, ToolQuality> | undefined;
 };
 
-const SEARCH_TOOL = "search_tools";
-const DESCRIBE_TOOL = "describe_tool";
+const SEARCH_TOOL = "search-tools";
+const DESCRIBE_TOOL = "describe-tool";
 // The one executor of level 3.
 const EXECUTE_TOOL = "execute";
 // The one tool of level 1.
@@ -45,9 +47,9 @@ export function isPublicDynamicCall(name: string, args: unknown): boolean {
 const TIERS: Tier[] = ["read", "write", "destructive"];
 
 const TIER_EXECUTORS: Record<Tier, string> = {
-  read: "execute_read",
-  write: "execute_write",
-  destructive: "execute_destructive",
+  read: "execute-read",
+  write: "execute-write",
+  destructive: "execute-destructive",
 };
 
 const TIER_EXECUTOR_DESCRIPTIONS: Record<Tier, string> = {
@@ -58,24 +60,63 @@ const TIER_EXECUTOR_DESCRIPTIONS: Record<Tier, string> = {
     "Execute a tool that deletes or overwrites data, by name. Refuses any other tool.",
 };
 
-// Search hits that carry their input schema when inline schemas are on.
-const INLINE_SCHEMA_HITS = 5;
-
 const SEARCH_DESCRIPTION =
-  "List the available tools. Optionally filter by search terms matched against tool name, module and the first line of the description. Best matches come first.";
+  "Find more tools. Without search terms, every one is returned; with them, the best matches come first. Terms are matched against tool name, group and the first line of the description.";
 const DESCRIBE_DESCRIPTION =
-  "Get the full description and input schema of one or more tools. Call this before executing a tool for the first time.";
+  "Get the description and input schema of one or more tools, or only the parameters you name. Call this before executing a tool for the first time.";
+const DESCRIBE_LISTED_DESCRIPTION =
+  "Get a longer definition of one or more tools, or only the parameters you name. The tool list has short definitions; call this when you need more than they say. Quality max returns the complete text.";
+
+// The levels describe takes. At low there is nothing to describe.
+const DESCRIBE_QUALITIES = ["max", "auto:best", "auto:good", "auto:eco"] as const;
 
 const searchTerms = z.array(z.string()).optional().describe(
   "Case-insensitive substrings. A tool is returned if any term matches. Omit to list every tool.",
 );
-const toolNames = z.array(z.string()).describe(
-  "The names of the tools to describe",
-);
+const describedTools = z.array(z.object({
+  name: z.string().describe("The name of the tool"),
+  parameters: z.array(z.string()).optional().describe(
+    "Return only these parameters. Omit for the whole definition.",
+  ),
+  quality: z.enum(DESCRIBE_QUALITIES).optional().describe(
+    "How much text to return, from everything (max) to the main parameters only (auto:eco)",
+  ),
+})).describe("The tools to describe");
 const toolName = z.string().describe("The name of the tool to execute");
 const toolArguments = z.looseObject({}).optional().describe(
   "Arguments for the tool as a JSON object, matching the schema returned for the tool.",
 );
+
+// Names the groups the tools are in, as "video (live-streams, canvas), settings (triggers)".
+function groupList(entries: CatalogEntry[]): string {
+  const groups = new Map<string, Set<string>>();
+  for (const name of entries.flatMap((e) => e.subModules)) {
+    const [module = "", subModule = ""] = name.split(":");
+    groups.set(module, (groups.get(module) ?? new Set()).add(subModule));
+  }
+  return [...groups].map(([module, subModules]) => `${module} (${[...subModules].join(", ")})`).join(", ");
+}
+
+// Says which search results carry their input schema.
+function inlineNote(inlineSchemas: InlineSchemas | undefined): string {
+  if (inlineSchemas === undefined) return "";
+  const which = inlineSchemas === "all"
+    ? "All results"
+    : inlineSchemas === 1
+    ? "The first result"
+    : `The first ${inlineSchemas} results`;
+  return ` ${which} of a search with terms include${inlineSchemas === 1 ? "s" : ""} the input schema.`;
+}
+
+// The tool, and its action, that describes tools at a level.
+export function describeCall(level: DynamicLevel): string {
+  return level === 1 ? `${SINGLE_TOOL} with action "describe"` : DESCRIBE_TOOL;
+}
+
+// Says that the tool list is shortened.
+export function shortListInstructions(level: DynamicLevel): string {
+  return `The tool list has short definitions. For more about a tool, or about parameters it only names, call ${describeCall(level)}; quality max returns the complete text.`;
+}
 
 // Returns the prefix for the server instructions when dynamic tools are served.
 export function dynamicInstructions(
@@ -92,7 +133,7 @@ export function dynamicInstructions(
   if (level === 1) {
     return `${intro} the ${SINGLE_TOOL} tool:
 1. Call it with action "search" to find a tool.
-2. Call it with action "describe" for the tool's full description and input schema.
+2. Call it with action "describe" for the tool's description and input schema.
 3. Call it with action "execute", the tool name and arguments.
 ${outro}`;
   }
@@ -102,7 +143,7 @@ ${outro}`;
     : `Call that executor (${Object.values(TIER_EXECUTORS).join(", ")})`;
   return `${intro} ${SEARCH_TOOL}:
 1. Call ${SEARCH_TOOL} to find a tool. Each result names the executor to use.
-2. Call ${DESCRIBE_TOOL} for its full description and input schema.
+2. Call ${DESCRIBE_TOOL} for its description and input schema.
 3. ${executor} with the tool name and arguments.
 ${outro}`;
 }
@@ -118,12 +159,15 @@ function errorResult(text: string): CallToolResult {
 // Runs a selected tool after validating its arguments.
 async function executeTool(
   selected: Map<string, CatalogEntry>,
-  name: string,
+  given: string,
   args: unknown,
   getSDK: () => CloudinaryCore,
   ctx: MCPServerContext,
+  quality: DynamicOptions["quality"],
 ): Promise<CallToolResult> {
-  const def = selected.get(name)?.def;
+  const name = servedNames(selected)(given);
+  const entry = selected.get(name);
+  const def = entry?.def;
   if (!def) {
     return errorResult(
       `Unknown tool: ${name}. Search the tools to list the available ones.`,
@@ -131,18 +175,22 @@ async function executeTool(
   }
 
   try {
+    // A model that sees a shortened tool can guess a name; a dropped guess would go unnoticed.
+    const strict = quality?.[name] !== undefined;
     if (!def.args) {
+      const unknown = strict ? unknownArguments(entry, args) : undefined;
+      if (unknown) return errorResult(`Invalid input for tool ${name}: ${unknown}`);
       return await def.tool(getSDK(), ctx);
     }
-    const parsed = await z.object(def.args).safeParseAsync(args ?? {});
-    if (!parsed.success) {
+    const parsed = await validateArguments(entry, args, z.object(def.args)["~standard"].validate, strict);
+    if (parsed.issues) {
       return errorResult(
         `Invalid input for tool ${name}:\n<issues>\n${
-          z.prettifyError(parsed.error)
+          z.prettifyError({ issues: parsed.issues })
         }\n</issues>`,
       );
     }
-    return await def.tool(getSDK(), parsed.data, ctx);
+    return await def.tool(getSDK(), parsed.value as Record<string, unknown>, ctx);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return errorResult(`Error executing tool ${name}: ${message}`);
@@ -153,11 +201,13 @@ async function executeTool(
 export async function executeTier(
   tier: Tier,
   selected: Map<string, CatalogEntry>,
-  name: string,
+  given: string,
   args: unknown,
   getSDK: () => CloudinaryCore,
   ctx: MCPServerContext,
+  quality?: DynamicOptions["quality"],
 ): Promise<CallToolResult> {
+  const name = servedNames(selected)(given);
   const entry = selected.get(name);
   if (entry && entry.tier !== tier) {
     return errorResult(
@@ -166,34 +216,20 @@ export async function executeTier(
       }, not ${TIER_EXECUTORS[tier]}.`,
     );
   }
-  return executeTool(selected, name, args, getSDK, ctx);
-}
-
-// Returns the first paragraph of a tool description.
-export function summary(description: string): string {
-  return description.split(/\n\s*\n/)[0]?.trim() ?? "";
+  return executeTool(selected, name, args, getSDK, ctx, quality);
 }
 
 // Scores a tool against the terms: name and group matches outrank summary matches.
-// Names and groups are compared with "_" as "-"; the summary also as typed.
+// Names and groups are compared by their words, and a whole name in any style; the summary also as typed.
 function matchScore(entry: CatalogEntry, terms: string[]): number {
-  const name = normalize(entry.def.name);
-  const groups = normalize(entry.subModules.join(" "));
   const text = summary(entry.def.description).toLowerCase();
   let score = 0;
   for (const term of terms) {
-    const dashed = normalize(term);
-    if (name.includes(dashed) || groups.includes(dashed)) score += 2;
-    else if (text.includes(term) || text.includes(dashed)) score += 1;
+    const words = wordsOf(withoutClientPrefix(term));
+    if (matchesName(term, entry.def.name, entry.subModules)) score += 2;
+    else if (text.includes(term.toLowerCase()) || (words && text.includes(words))) score += 1;
   }
   return score;
-}
-
-export function inputSchemaOf(entry: CatalogEntry): unknown {
-  return entry.def.args
-    ? mcpInputSchema(entry.def.args)["~standard"].jsonSchema
-      .input({ target: "draft-2020-12" })
-    : null;
 }
 
 // Lists the tools matching the terms, best first; every tool when there are no terms.
@@ -201,53 +237,162 @@ function searchTools(
   entries: CatalogEntry[],
   terms: string[],
   executorOf: (entry: CatalogEntry) => string,
-  inlineSchemas: boolean,
+  inlineSchemas: InlineSchemas | undefined,
+  quality: DynamicOptions["quality"],
 ): CallToolResult {
-  const wanted = terms.map((term) => term.toLowerCase());
+  const inlineHits = inlineSchemas === "all" ? Infinity : inlineSchemas ?? 0;
   const found = entries
-    .map((entry) => ({ entry, score: matchScore(entry, wanted) }))
-    .filter(({ score }) => wanted.length === 0 || score > 0)
+    .map((entry) => ({ entry, score: matchScore(entry, terms) }))
+    .filter(({ score }) => terms.length === 0 || score > 0)
     .sort((a, b) => b.score - a.score)
-    .map(({ entry }, rank) => ({
-      name: entry.def.name,
-      description: summary(entry.def.description),
-      modules: entry.modules,
-      execute_with: executorOf(entry),
-      // A schema is large, so only the best hits of a real search carry one.
-      ...(inlineSchemas && wanted.length > 0 && rank < INLINE_SCHEMA_HITS
-        ? { input_schema: inputSchemaOf(entry) }
-        : {}),
-    }));
-  return textResult(JSON.stringify(found, null, 2));
+    .map(({ entry }, rank) => {
+      const { name, description } = entry.def;
+      // A schema is large, so a listing without terms carries none.
+      const inline = terms.length > 0 && rank < inlineHits
+        ? definitionOf(entry, describedQuality(qualityFor(quality, name)))
+        : undefined;
+      return {
+        name,
+        // With a schema, the description also says which parameters exclude each other.
+        description: inline
+          ? (quality?.[name] ? inline : definitionOf(entry, { level: "good" })).description
+          : summary(description),
+        module: entry.subModules[0],
+        execute_with: executorOf(entry),
+        ...(inline ? { input_schema: inline.inputSchema } : {}),
+      };
+    });
+  if (found.length === 0 && terms.length > 0) {
+    return textResult(
+      `No match for ${terms.map((term) => `"${term}"`).join(", ")}. Tools in the tool list are not searched. Search by a group name instead: ${groupList(entries)}.`,
+    );
+  }
+  return textResult(JSON.stringify(found));
 }
 
-// Returns the full description and input schema of the named tools.
-function describeTools(
-  selected: Map<string, CatalogEntry>,
-  names: string[],
-  executorOf: (entry: CatalogEntry) => string,
-): CallToolResult {
-  const described: unknown[] = [];
+type DescribeRequest = {
+  name: string;
+  parameters?: string[] | undefined;
+  quality?: typeof DESCRIBE_QUALITIES[number] | undefined;
+};
+
+type DescribeOptions = {
+  // The tools run through an executor, and the ones in the tool list.
+  dynamic: Map<string, CatalogEntry>;
+  listed: Map<string, CatalogEntry>;
+  executorOf: (entry: CatalogEntry) => string;
+  quality: DynamicOptions["quality"];
+};
+
+// Finds the served tool a name stands for, in any style and with a client's prefix, as in "mcp__cld__search_assets".
+// A name that stands for none is returned as given.
+function servedNames(...served: Map<string, CatalogEntry>[]): (given: string) => string {
+  const names = new Map(served.flatMap((tools) => [...tools.keys()]).map((name) => [nameKey(name), name]));
+  return (given) => names.get(nameKey(given)) ?? names.get(nameKey(withoutClientPrefix(given))) ?? given;
+}
+
+// Merges the requests for the same tool and quality: the parameters asked for, or undefined
+// for the whole definition. Each is answered once, so the catalog bounds the response.
+function mergeRequests(requests: DescribeRequest[], options: DescribeOptions) {
+  const { dynamic, listed, quality } = options;
+  const servedName = servedNames(dynamic, listed);
+  const merged = new Map<string, { name: string; quality: ToolQuality; parameters: Set<string> | undefined }>();
+  for (const { name: given, parameters, quality: asked } of requests) {
+    const name = servedName(given);
+    const wanted = asked
+      ? { level: readQuality(asked) }
+      : parameters?.length
+      ? FULL
+      : describedQuality(qualityFor(quality, name), listed.has(name));
+    const key = `${wanted.level}${wanted.parameters ? " own" : ""} ${name}`;
+    const known = merged.get(key);
+    if (!known) {
+      merged.set(key, { name, quality: wanted, parameters: parameters?.length ? new Set(parameters) : undefined });
+    } else if (!parameters?.length) {
+      known.parameters = undefined;
+    } else {
+      for (const parameter of parameters) known.parameters?.add(parameter);
+    }
+  }
+  return [...merged.values()];
+}
+
+// Returns the named parameters of a tool by path, and the names it does not have.
+function pickParameters(entry: CatalogEntry, names: Set<string>, level: Level) {
+  const all = parametersOf(entry);
+  const found: Record<string, JsonSchema> = {};
   const unknown: string[] = [];
-  // A repeated name is answered once, so the catalog bounds the response.
-  for (const name of new Set(names)) {
-    const entry = selected.get(name);
+  for (const name of names) {
+    const matches = findParameters(all, name);
+    if (matches.length === 0) unknown.push(name);
+    for (const match of matches) {
+      found[match.path] = parameterSchemaOf(entry.def.name, match, level);
+    }
+  }
+  return { found, unknown, valid: [...new Set(all.map((p) => p.name))] };
+}
+
+// Returns the definition of the requested tools, or of the parameters named for them.
+function describeTools(
+  requests: DescribeRequest[],
+  options: DescribeOptions,
+): CallToolResult {
+  const { dynamic, listed, executorOf } = options;
+  const described: unknown[] = [];
+  const unknownTools: string[] = [];
+  const problems: string[] = [];
+  for (const { name, quality, parameters } of mergeRequests(requests, options)) {
+    const entry = dynamic.get(name) ?? listed.get(name);
     if (!entry) {
-      unknown.push(name);
+      unknownTools.push(name);
       continue;
     }
-    described.push({
-      name,
-      description: entry.def.description,
-      execute_with: executorOf(entry),
-      input_schema: inputSchemaOf(entry),
-    });
+    const call = dynamic.has(name) ? { execute_with: executorOf(entry) } : { call: "directly" };
+    if (!parameters) {
+      const { description, inputSchema } = definitionOf(entry, quality);
+      described.push({ name, description, ...call, input_schema: inputSchema });
+      continue;
+    }
+    const { found, unknown, valid } = pickParameters(entry, parameters, levelOf(quality.level));
+    if (unknown.length > 0) {
+      problems.push(
+        `Unknown parameters of ${name}: ${unknown.join(", ")}. Valid parameters: ${valid.join(", ") || "none"}`,
+      );
+    }
+    if (Object.keys(found).length > 0) {
+      const usesDefs = JSON.stringify(found).includes('"#/$defs/');
+      described.push({
+        name,
+        ...call,
+        parameters: found,
+        ...(usesDefs ? { $defs: inputSchemaOf(entry)?.["$defs"] } : {}),
+      });
+    }
   }
-  const parts = [JSON.stringify(described, null, 2)];
-  if (unknown.length > 0) {
-    parts.push(`Unknown tools: ${unknown.join(", ")}`);
+  if (unknownTools.length > 0) {
+    problems.unshift(`Unknown tools: ${[...new Set(unknownTools)].join(", ")}`);
   }
-  return textResult(parts.join("\n\n"));
+  // Nothing found is an error; otherwise the problems follow what was found.
+  return described.length === 0 && problems.length > 0
+    ? errorResult(problems.join("\n\n"))
+    : textResult([JSON.stringify(described), ...problems].join("\n\n"));
+}
+
+const byName = (entries: CatalogEntry[]) => new Map(entries.map((e) => [e.def.name, e]));
+
+// Registers the tool that describes tools; the only dynamic tool of a server that lists them all.
+export function registerDescribeTool(
+  server: McpServer,
+  entries: CatalogEntry[],
+  { listed = [], quality }: Pick<DynamicOptions, "listed" | "quality">,
+  executorOf: (entry: CatalogEntry) => string = () => "",
+): void {
+  const options = { dynamic: byName(entries), listed: byName(listed), executorOf, quality };
+  server.registerTool(DESCRIBE_TOOL, {
+    description: entries.length > 0 ? DESCRIBE_DESCRIPTION : DESCRIBE_LISTED_DESCRIPTION,
+    inputSchema: z.object({ tools: describedTools }),
+    annotations: { title: "Describe Tool", ...READ_ONLY_HINTS },
+  }, async (args) => describeTools(args.tools, options));
 }
 
 // Hints for an executor that can run any of the entries.
@@ -278,17 +423,17 @@ export function registerDynamicMode(
   server: McpServer,
   entries: CatalogEntry[],
   getSDK: () => CloudinaryCore,
-  { level, inlineSchemas, appUriOf, hidden = [] }: DynamicOptions,
+  options: DynamicOptions,
 ): void {
-  const selected = new Map(entries.map((e) => [e.def.name, e]));
-  const runnable = new Map([...selected, ...hidden.map((e) => [e.def.name, e] as const)]);
+  const { level, inlineSchemas, appUriOf, hidden = [], quality } = options;
+  const runnable = byName([...entries, ...hidden]);
   const appMeta = (executor: string) => {
     const resourceUri = appUriOf?.(executor);
     return resourceUri ? { _meta: { ui: { resourceUri } } } : {};
   };
 
   if (level === 1) {
-    registerSingleTool(server, entries, selected, runnable, getSDK, inlineSchemas, appMeta(SINGLE_TOOL));
+    registerSingleTool(server, entries, runnable, getSDK, options, appMeta(SINGLE_TOOL));
     return;
   }
 
@@ -296,19 +441,13 @@ export function registerDynamicMode(
     level === 3 ? EXECUTE_TOOL : TIER_EXECUTORS[entry.tier];
 
   server.registerTool(SEARCH_TOOL, {
-    description: inlineSchemas
-      ? `${SEARCH_DESCRIPTION} The first ${INLINE_SCHEMA_HITS} results of a search with terms include the input schema.`
-      : SEARCH_DESCRIPTION,
+    description: `${SEARCH_DESCRIPTION} Groups: ${groupList(entries)}.${inlineNote(inlineSchemas)}`,
     inputSchema: z.object({ search_terms: searchTerms }),
     annotations: { title: "Search Tools", ...READ_ONLY_HINTS },
   }, async (args) =>
-    searchTools(entries, args.search_terms ?? [], executorOf, inlineSchemas));
+    searchTools(entries, args.search_terms ?? [], executorOf, inlineSchemas, quality));
 
-  server.registerTool(DESCRIBE_TOOL, {
-    description: DESCRIBE_DESCRIPTION,
-    inputSchema: z.object({ tool_names: toolNames }),
-    annotations: { title: "Describe Tool", ...READ_ONLY_HINTS },
-  }, async (args) => describeTools(selected, args.tool_names, executorOf));
+  registerDescribeTool(server, entries, options, executorOf);
 
   const executeInput = z.object({ name: toolName, arguments: toolArguments });
 
@@ -326,6 +465,7 @@ export function registerDynamicMode(
         args.arguments,
         getSDK,
         mcpServerContext(ctx),
+        quality,
       ));
     return;
   }
@@ -350,6 +490,7 @@ export function registerDynamicMode(
         args.arguments,
         getSDK,
         mcpServerContext(ctx),
+        quality,
       ));
   }
 }
@@ -358,23 +499,23 @@ export function registerDynamicMode(
 function registerSingleTool(
   server: McpServer,
   entries: CatalogEntry[],
-  selected: Map<string, CatalogEntry>,
   runnable: Map<string, CatalogEntry>,
   getSDK: () => CloudinaryCore,
-  inlineSchemas: boolean,
+  { inlineSchemas, listed = [], quality }: DynamicOptions,
   appMeta: { _meta?: { ui: { resourceUri: string } } },
 ): void {
   const executorOf = () => SINGLE_TOOL;
+  const describeOptions = { dynamic: byName(entries), listed: byName(listed), executorOf, quality };
 
   server.registerTool(SINGLE_TOOL, {
     description:
-      `Find, describe and execute Cloudinary tools. Set action to "search" to list tools (optionally with search_terms), "describe" to get the full description and input schema of tool_names, or "execute" to run the tool called name with arguments. Describe a tool before executing it for the first time.`,
+      `Find, describe and execute Cloudinary tools. Set action to "search" to list tools (optionally with search_terms), "describe" to get the description and input schema of tools, or "execute" to run the tool called name with arguments. Describe a tool before executing it for the first time. Search terms can be the groups of the tools: ${groupList(entries)}.`,
     inputSchema: z.object({
       action: z.enum(["search", "describe", "execute"]).describe(
         "What to do",
       ),
       search_terms: searchTerms,
-      tool_names: toolNames.optional(),
+      tools: describedTools.optional(),
       name: toolName.optional(),
       arguments: toolArguments,
     }),
@@ -387,12 +528,13 @@ function registerSingleTool(
         args.search_terms ?? [],
         executorOf,
         inlineSchemas,
+        quality,
       );
     }
     if (args.action === "describe") {
-      return args.tool_names?.length
-        ? describeTools(selected, args.tool_names, executorOf)
-        : errorResult('Action "describe" needs tool_names.');
+      return args.tools?.length
+        ? describeTools(args.tools, describeOptions)
+        : errorResult('Action "describe" needs tools.');
     }
     return args.name
       ? executeTool(
@@ -401,6 +543,7 @@ function registerSingleTool(
         args.arguments,
         getSDK,
         mcpServerContext(ctx),
+        quality,
       )
       : errorResult('Action "execute" needs name.');
   });
