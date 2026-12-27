@@ -478,9 +478,18 @@ Listed in `all`, found through search in `default` and `claude`; not in `core` o
 
 ## Shorter Tool Definitions
 
-Add `q_auto` to a [selection](#tool-selection) to spend fewer tokens on tool definitions: `/mcp/core/q_auto`, or `/mcp/core/q_auto:eco` for the shortest list a model can still call from. `describe-tool` gives the model more, up to the full text, when it needs it. It shortens tool definitions only and does not change images.
+Tool definitions take up the model's context: about 56,000 tokens for `core`. Add `q_auto` to a [selection](#tool-selection) to shorten them:
 
-See the [Tool Selection Guide](TOOL_SELECTION.md#definition-quality).
+| URL | The model gets | Tokens, about |
+|-----|----------------|---------------|
+| `/mcp/core` | Complete definitions | 56,000 |
+| `/mcp/core/q_auto` | Every parameter, with less text. A good first step | 22,000 |
+| `/mcp/core/q_auto:eco` | Mandatory and common parameters, and the names of the others | 11,000 |
+| `/mcp/core/op_upload-asset,q_max/q_auto:eco` | The same, with one tool complete | 19,000 |
+
+The tools work the same at every level, and the model can call `describe-tool` for what the list leaves out. Images and videos do not change.
+
+See the [Definition Quality Guide](DEFINITION_QUALITY.md) for all levels and how to choose one.
 
 <!-- No Progressive Discovery [dynamic-mode] -->
 ## Dynamic Mode

@@ -265,43 +265,24 @@ Most of what a tool list costs is parameter descriptions. `q_` sets how much of 
 | `q_auto:eco` | Mandatory and common parameters, and the names of the others | 11,000 |
 | `q_auto:low` | Name and summary | 5,000 |
 
-Below `q_max`, a tool keeps only the first paragraph of its own description. Add `:description` to keep all of it, with the parameters still at the level:
+Start with `q_auto`. Use `q_auto:eco` when the client lets the model call [`describe-tool`](#how-a-model-uses-it), which returns what the list leaves out and is listed whenever a listed tool is shortened.
 
-| Item | The model gets | `core`, about |
-|---|---|---|
-| `q_auto:best:description` | `best`, with complete tool descriptions | 38,000 tokens |
-| `q_auto:description` or `q_auto:good:description` | `good`, with complete tool descriptions | 28,000 |
-| `q_auto:eco:description` | `eco`, with complete tool descriptions | 18,000 |
-| `q_auto:low:description` | Name and complete description, no parameters | 12,000 |
+`q_` never changes what a tool can do: calls are checked against the complete definition, so a parameter the model was not shown still works. It does not change any image or video either.
 
-The rest of a description can hold warnings, required steps and syntax, for example that a delete is permanent, or how to write a search expression.
-
-The names follow [`q_auto` for images](https://cloudinary.com/documentation/image_optimization#automatic_quality_selection_q_auto), but here `q_` shortens tool definitions only; it does not change any image or video. `q_max` exists only here.
-
-`q_auto` never changes what a tool can do. Calls are checked against the complete definition, so a parameter the model was not shown still works. The model reads the rest with [`describe-tool`](#how-a-model-uses-it), which is listed whenever a listed tool is shortened (at `fl_dynamic:1` it is `cloudinary` with the action `describe`). A shortened tool refuses a parameter it does not have and answers with the valid names. A client that sends only the parameters it was shown needs `q_auto` or a higher level for listed tools.
-
-### Where it applies
+The most common cases:
 
 | Selection | Result |
 |---|---|
 | `/mcp/core/q_auto` | Every tool of the connection at `good` |
 | `/mcp/q_auto:eco` | The default, listed and dynamic tools, at `eco` |
-| `/mcp/core,q_auto:eco/all,fl_dynamic` | Only `core` is shortened |
-| `/mcp/core/assets,q_auto:eco` | `core`, with its `assets` tools at `eco` |
+| `/mcp/core,q_auto:eco/video` | Only `core` is shortened |
 | `/mcp/core/op_upload-asset,q_max/q_auto:eco` | `core` at `eco`, with `upload-asset` in full |
-| `/mcp/core/op_search-assets.expression,q_max/q_auto` | One parameter in full |
-| `/mcp/core/op_upload-asset.eager,q_auto:low` | One parameter hidden |
-| `/mcp/core/op_search-assets,q_auto:eco:description/q_auto:eco` | `core` at `eco`, with the complete description of one tool |
+| `/mcp/core/op_upload-asset.eager,q_max/q_auto:eco` | `core` at `eco`, with one more parameter |
+| `/mcp/core/q_auto:eco:description` | `core` at `eco`, with complete tool descriptions |
 
-The most specific level wins: a parameter, then `op_<tool>` with its own `q_`, then a preset or module, then a `q_` in a component of its own.
+The most specific level wins: a parameter, then `op_<tool>` with its own `q_`, then the last preset or module that selects the tool, then a `q_` in a component of its own.
 
-- When two presets or modules serve a tool, the last one sets its level, and whether it keeps its complete description. One without `q_` sets the level of the whole selection, so `/mcp/assets,q_auto:eco/core` is the same as `/mcp/core`. A tool that is both listed and dynamic gets the level of the component that lists it.
-- Otherwise the last value wins, and a header wins over the URL at the same step only: `cloudinary-quality: max` undoes `/mcp/core/q_auto:eco`, but not `/mcp/core,q_auto:eco`.
-- `op_<tool>.<parameter>` needs a `q_` and never adds a tool. It takes the parameter's name alone: `eager`, and no `:description`.
-
-For dynamic tools the level sets what `describe-tool` and [inline schemas](#inline-schemas) return; a search result without a schema is the same at every level. There, `low` is the same as `eco`.
-
-[Output schemas](#output-schemas) are not shortened and cancel most of the saving.
+See the [Definition Quality Guide](DEFINITION_QUALITY.md) for what each level shows, how to choose and test one, overlapping groups, dynamic tools and common mistakes.
 
 ## Flat arguments
 

@@ -1,6 +1,6 @@
 # AGENT.md
 
-Maintenance notes for `@cloudinary/mcp`, for people and coding agents. User-facing documentation is in [README.md](README.md) and [TOOL_SELECTION.md](TOOL_SELECTION.md).
+Maintenance notes for `@cloudinary/mcp`, for people and coding agents. User-facing documentation is in [README.md](README.md), [TOOL_SELECTION.md](TOOL_SELECTION.md) and [DEFINITION_QUALITY.md](DEFINITION_QUALITY.md).
 
 ## What this repository is
 
@@ -127,7 +127,7 @@ These are covered by tests. If a change breaks one, decide whether the behaviour
 
 ### Why selection works this way
 
-Each rule below was a deliberate choice. Read the reason before changing one. `TOOL_SELECTION.md` is the customer guide and only says what happens; the reasons live here.
+Each rule below was a deliberate choice. Read the reason before changing one. `TOOL_SELECTION.md` and `DEFINITION_QUALITY.md` are the customer guides and only say what happens; the reasons live here.
 
 **Groups**
 
@@ -292,7 +292,7 @@ The subject line of every commit can appear in the release notes, so write it fo
 - Match the style of the surrounding file. Selection code has no dependencies beyond what the server already uses.
 - Errors a client can cause are `SelectionError` with a code and the list of valid values. Do not add a code without documenting it in `TOOL_SELECTION.md`.
 - Docs never state tool counts or list tools per group; those change with every generation. Group names come from `groups.ts` and are documented.
-- When behaviour changes, update `TOOL_SELECTION.md` and the README summary in the same change. Every example in the guide should be a selection you have resolved against the code.
+- When behaviour changes, update `TOOL_SELECTION.md`, `DEFINITION_QUALITY.md` for `q_`, and the README summary in the same change. Every example in the guides should be a selection you have resolved against the code.
 - This repository is public. Keep internal hostnames, account names, credentials and deployment details out of code, comments, tests, docs and commit messages.
 
 ## Not built yet
