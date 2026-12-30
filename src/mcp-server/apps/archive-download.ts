@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { CloudinaryCore } from "../../core.js";
 import { assetsGenerateArchive } from "../../funcs/assetsGenerateArchive.js";
 import { uploadDestroyAsset } from "../../funcs/uploadDestroyAsset.js";
-import { serverURLFromOptions } from "../../lib/config.js";
+import { apiBaseOf } from "../apiBase.js";
 import { resolveCredentials } from "../signUpload.js";
 import type { ToolDefinition } from "../tools.js";
 import { APP_ONLY_META } from "./app-only-guard.js";
@@ -73,8 +73,7 @@ function signedApiUrl(
   }
   query.append("signature", apiSignature(params, creds.apiSecret));
   query.append("api_key", creds.apiKey);
-  const base = apiBase.replace(/\/+$/, "");
-  return `${base}/v1_1/${encodeURIComponent(creds.cloudName)}/${path}?${query}`;
+  return `${apiBase}/v1_1/${encodeURIComponent(creds.cloudName)}/${path}?${query}`;
 }
 
 /** A link that builds the ZIP when it is opened and stores nothing. */
@@ -279,8 +278,7 @@ export const tool$getArchiveDownload: ToolDefinition<typeof archiveArgs> = {
     } catch {
       creds = null;
     }
-    const apiBase = serverURLFromOptions(client._options)?.toString() ??
-      "https://api.cloudinary.com";
+    const apiBase = apiBaseOf(client);
     const now = () => Math.floor(Date.now() / 1000);
 
     if (creds) {

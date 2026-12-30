@@ -593,7 +593,7 @@ function copyUrls(picked, type) {
 
 function openInConsole(idx) {
   var r = allResources[idx];
-  if (!r || !r.public_id) return;
+  if (!HAS_CONSOLE || !r || !r.public_id) return;
   trackAction("open_in_console", 1);
   app.openLink({ url: consoleUrl(r) }, { timeout: RPC_TIMEOUT_MS }).catch(function(e) {
     track("error", { error_code: "open_link_failed" });
@@ -1230,7 +1230,7 @@ function menuGroups(indices, copyOnly) {
 
   var r = allResources[indices[0]] || {};
   var groups = [];
-  if (r.asset_id || r.public_id) groups.push([item("open", "Open in Console")]);
+  if (HAS_CONSOLE && (r.asset_id || r.public_id)) groups.push([item("open", "Open in Console")]);
   var one = [];
   // Share shows the URLs in place, with a copy button each (sharePanelHtml).
   if (assetUrl(r)) one.push(item("download", "Download", off), item("share", "Share", off));

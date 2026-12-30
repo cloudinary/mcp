@@ -12,13 +12,6 @@ export const UPLOAD_FROM_DEVICE_TOOL = "upload-from-device";
 /** The tool that signs the picker's uploads (server.extensions.ts). */
 export const SIGN_UPLOAD_TOOL = "sign-upload";
 
-/** The Upload API origins the upload app may post a file to: the default region, Europe and Asia Pacific. */
-export const UPLOAD_API_ORIGINS: readonly string[] = [
-  "https://api.cloudinary.com",
-  "https://api-eu.cloudinary.com",
-  "https://api-ap.cloudinary.com",
-];
-
 /** The largest file the picker takes, in megabytes. */
 export const PICKER_MAX_FILE_MB = 100;
 

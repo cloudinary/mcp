@@ -15,6 +15,7 @@ const creds = {
   apiSecret: "abcd",
   cloudName: "demo",
   host: "api.cloudinary.com",
+  baseUrl: "https://api.cloudinary.com",
 };
 
 describe("sign-upload signature", () => {
@@ -136,6 +137,7 @@ describe("sign-upload credentials", () => {
         apiSecret: "env-secret",
         cloudName: "env-cloud",
         host: "api-eu.cloudinary.com",
+        baseUrl: "https://api-eu.cloudinary.com",
       });
     }
   });
@@ -151,6 +153,7 @@ describe("sign-upload credentials", () => {
         apiSecret: "req-secret",
         cloudName: "req-cloud",
         host: "api-eu.cloudinary.com",
+        baseUrl: "https://api-eu.cloudinary.com",
       });
     }
   });

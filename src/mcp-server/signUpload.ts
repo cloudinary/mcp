@@ -4,6 +4,7 @@
 
 import { createHash } from "node:crypto";
 import type { CloudinaryCore } from "../core.js";
+import { apiBaseOf } from "./apiBase.js";
 import { CloudConfig } from "../hooks/cloudConfig.js";
 import type { Security } from "../models/security.js";
 
@@ -21,6 +22,7 @@ export type SignedUpload = {
   upload_params: Record<string, string>;
   api_key: string;
   signature: string;
+  base_url: string;
   host: string;
   cloud_name: string;
 };
@@ -30,6 +32,8 @@ export type Credentials = {
   apiSecret: string;
   cloudName: string;
   host: string;
+  // The API address, with its scheme, port and path.
+  baseUrl: string;
 };
 
 // Converts one parameter value to the form field string that is signed and posted.
@@ -104,6 +108,7 @@ export function signUpload(
     upload_params: fields,
     api_key: creds.apiKey,
     signature: signFields(fields, creds.apiSecret),
+    base_url: creds.baseUrl,
     host: creds.host,
     cloud_name: creds.cloudName,
   };
@@ -143,5 +148,6 @@ export async function resolveCredentials(
     apiSecret,
     cloudName,
     host: client._baseURL?.host || "api.cloudinary.com",
+    baseUrl: apiBaseOf(client),
   };
 }

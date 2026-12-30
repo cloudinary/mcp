@@ -16,14 +16,16 @@ import { getAssetUploadHtml } from "./asset-upload-app.js";
 import { getMcpConfigHtml } from "./mcp-config-app.js";
 import type { McpApp } from "./config.js";
 import type { CloudinaryCore } from "../../core.js";
+import { ownApiOrigin, PRODUCTION_API_ORIGINS } from "../apiBase.js";
 import {
   ANALYTICS_ORIGIN,
+  type AppTelemetry,
   configuredCloudName,
   injectCloudName,
   injectTelemetry,
   resolveAppTelemetry,
 } from "./telemetry.js";
-import { UPLOAD_API_ORIGINS, UPLOAD_FROM_DEVICE_TOOL } from "./upload-from-device.js";
+import { UPLOAD_FROM_DEVICE_TOOL } from "./upload-from-device.js";
 import { appRoutingOf, getRouterHtml, injectAppCalls, ROUTER_URI_TEMPLATE, routerUri } from "./router.js";
 import { appUri, appUriTemplate, MCP_APP_MIME_TYPE } from "./uri.js";
 
@@ -52,9 +54,8 @@ type AppSpec = {
   description: string;
   tools: readonly { tool: string; title: string }[];
   render: (toolName?: string) => string;
-  // Origins the app itself sends requests to, listed whatever the analytics
-  // setting.
-  connectDomains?: readonly string[];
+  // True for an app that sends files to the API by itself.
+  uploads?: boolean;
   // Part of the server's own configuration, not shown as a feature. It sends no usage analytics.
   internal?: boolean;
 };
@@ -90,7 +91,7 @@ const APP_SPECS: readonly AppSpec[] = [
     ],
     render: getAssetUploadHtml,
     // The file picker posts each file straight to the Upload API.
-    connectDomains: UPLOAD_API_ORIGINS,
+    uploads: true,
   },
   {
     app: "mcp-config",
@@ -112,28 +113,42 @@ export const APP_INFO = APP_SPECS.filter((s) => !s.internal).map(({ app, name, d
 }));
 
 // The origins a host lets the apps on a page send requests to.
-export function cspConnectDomains(apps: readonly McpApp[], telemetryEnabled: boolean): string[] {
+export function cspConnectDomains(apps: readonly McpApp[], telemetryEnabled: boolean, ownApi?: string): string[] {
   const specs = APP_SPECS.filter((spec) => apps.includes(spec.app));
   return [
     ...(telemetryEnabled && specs.some((spec) => !spec.internal) ? [ANALYTICS_ORIGIN] : []),
-    ...specs.flatMap((spec) => spec.connectDomains ?? []),
+    ...(specs.some((spec) => spec.uploads) ? [...PRODUCTION_API_ORIGINS, ...(ownApi ? [ownApi] : [])] : []),
   ];
 }
 
+// A client is missing when the pages are read before the user signs in.
+type MaybeClient = CloudinaryCore | null | undefined;
+
+// The analytics settings of a connection: only an account of the production API is counted.
+function telemetryOf(client: MaybeClient): AppTelemetry {
+  if (!client || ownApiOrigin(client)) return { enabled: false };
+  return resolveAppTelemetry(client._options.cloud_name);
+}
+
+// Writes the API's origin into a page as `window.__MCP_API_ORIGIN__`, when it is not a production one.
+function injectApiOrigin(html: string, origin: string | undefined): string {
+  if (!origin) return html;
+  const inject = `<script>window.__MCP_API_ORIGIN__=${JSON.stringify(origin).replace(/</g, "\\u003c")};</script>`;
+  return html.replace("</head>", () => `${inject}</head>`);
+}
+
 // The page of one app, with what the server knows written into it.
-function appHtml(spec: AppSpec, client: CloudinaryCore, toolName?: string): string {
+function appHtml(spec: AppSpec, client: MaybeClient, toolName?: string): string {
   const html = spec.render(toolName);
   if (spec.internal) return html;
-  const cloudName = client._options.cloud_name;
   return injectCloudName(
-    injectTelemetry(html, resolveAppTelemetry(cloudName)),
-    configuredCloudName(cloudName),
+    injectTelemetry(injectApiOrigin(html, ownApiOrigin(client)), telemetryOf(client)),
+    configuredCloudName(client?._options.cloud_name),
   );
 }
 
-function appResourceContent(apps: readonly McpApp[], uri: URL, html: string, client: CloudinaryCore) {
-  const cloudName = client._options.cloud_name;
-  const connectDomains = cspConnectDomains(apps, resolveAppTelemetry(cloudName).enabled);
+function appResourceContent(apps: readonly McpApp[], uri: URL, html: string, client: MaybeClient) {
+  const connectDomains = cspConnectDomains(apps, telemetryOf(client).enabled, ownApiOrigin(client));
   return {
     contents: [{
       uri: uri.toString(),
@@ -142,7 +157,7 @@ function appResourceContent(apps: readonly McpApp[], uri: URL, html: string, cli
       _meta: {
         ui: {
           csp: {
-            resourceDomains: cspResourceDomains(configuredCloudName(cloudName)),
+            resourceDomains: cspResourceDomains(configuredCloudName(client?._options.cloud_name)),
             ...(connectDomains.length ? { connectDomains } : {}),
           },
           permissions: { clipboardWrite: {} },
