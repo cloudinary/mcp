@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { telemetryEnabled } from "../../src/mcp-server/apps/telemetry.ts";
+import { configuredCloudName, resolveAppTelemetry, telemetryEnabled } from "../../src/mcp-server/apps/telemetry.ts";
 import { CloudinaryCore } from "../../src/core.ts";
 import { readExtClaim } from "../../src/hooks/tokenClaims.ts";
 import { tokenCloudName } from "../../src/mcp-server/apps/tool-hooks.ts";
@@ -18,6 +18,22 @@ describe("the analytics setting", () => {
   test.each(["1", "true", "yes", "on", "YES"])("DO_NOT_TRACK=%s turns it off", (value) => {
     expect(telemetryEnabled({ DO_NOT_TRACK: value })).toBe(false);
     expect(telemetryEnabled({ DO_NOT_TRACK: value, CLOUDINARY_MCP_TELEMETRY: "on" })).toBe(false);
+  });
+});
+
+describe("the cloud name of the settings", () => {
+  test("comes from the client, the cloud name or the URL", () => {
+    expect(configuredCloudName(" example-shop ", {})).toBe("example-shop");
+    expect(configuredCloudName(undefined, { CLOUDINARY_CLOUD_NAME: "example-shop" })).toBe("example-shop");
+    expect(configuredCloudName(undefined, { CLOUDINARY_URL: "cloudinary://key:secret@example-shop" })).toBe("example-shop");
+  });
+
+  test("anything else in its place never reaches a page", () => {
+    const url = "cloudinary://test-key:test-secret@example-shop";
+    for (const [name, env] of [[url, {}], [undefined, { CLOUDINARY_CLOUD_NAME: url }], [undefined, { CLOUDINARY_URL: `CLOUDINARY_URL=${url}` }]] as const) {
+      expect(configuredCloudName(name, env)).toBe("");
+      expect(JSON.stringify(resolveAppTelemetry(name, env))).not.toContain("test-secret");
+    }
   });
 });
 
