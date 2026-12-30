@@ -35,7 +35,7 @@ test("the details screen opens", async ({ page }) => {
 });
 
 test("the file picker opens, signs through the executor and uploads", async ({ page }) => {
-  await open(page, "upload-from-computer", "execute-write", {});
+  await open(page, "upload-from-device", "execute-write", {});
   await app(page).locator('input[type="file"]').setInputFiles({ name: "walnut-chair.png", mimeType: "image/png", buffer: Buffer.from("png") });
   await expect.poll(() => page.evaluate(() => (window as unknown as { uploadRequests: unknown[] }).uploadRequests.length)).toBe(1);
   const calls = await logged(page, "tools/call");

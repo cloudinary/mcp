@@ -32,13 +32,13 @@ describe("executors declare the router app", () => {
     });
     expect(Object.keys(routing!.routers["execute-read"]!).sort()).toEqual(READ_APPS);
     expect(routing!.routers["execute-destructive"]).toEqual({ "upload-asset": "asset-upload" });
-    expect(routing!.routers["execute-write"]).toEqual({ "upload-from-computer": "asset-upload" });
+    expect(routing!.routers["execute-write"]).toEqual({ "upload-from-device": "asset-upload" });
   });
 
   test("level 3: the one executor", () => {
     const { routing, apps } = serve("/mcp/all,fl_dynamic:3");
     expect(apps).toEqual({ execute: routerUri("execute") });
-    expect(Object.keys(routing!.routers["execute"]!).sort()).toEqual([...READ_APPS, "upload-asset", "upload-from-computer"].sort());
+    expect(Object.keys(routing!.routers["execute"]!).sort()).toEqual([...READ_APPS, "upload-asset", "upload-from-device"].sort());
   });
 
   test("level 1: the single tool", () => {
@@ -74,7 +74,7 @@ describe("executors declare the router app", () => {
       "execute-destructive": routerUri("execute-destructive"),
     });
     expect(routing!.routers).toEqual({
-      "execute-write": { "upload-from-computer": "asset-upload" },
+      "execute-write": { "upload-from-device": "asset-upload" },
       "execute-destructive": { "upload-asset": "asset-upload" },
     });
   });

@@ -19,14 +19,14 @@ import type { AppRouting } from "./router.js";
 import { SIGNED_THUMBNAILS_TOOL, tool$getSignedThumbnails } from "./signed-thumbnails.js";
 import { shouldForwardToolMeta, withCloudName, withViewId } from "./tool-hooks.js";
 import { attachAppShownHint } from "./ui-hint.js";
-import { SIGN_UPLOAD_TOOL, UPLOAD_FROM_COMPUTER_TOOL } from "./upload-from-computer.js";
+import { SIGN_UPLOAD_TOOL, UPLOAD_FROM_DEVICE_TOOL } from "./upload-from-device.js";
 
 type Meta = Record<string, unknown> | undefined;
 const metaOf = (def: object): Meta => (def as { _meta?: Meta })._meta;
 
 // Removes the file picker's tool from the names when its app is off: it does nothing without it.
 export function withoutPicker(names: string[], apps: readonly McpApp[]): string[] {
-  return apps.includes("asset-upload") ? names : names.filter((name) => name !== UPLOAD_FROM_COMPUTER_TOOL);
+  return apps.includes("asset-upload") ? names : names.filter((name) => name !== UPLOAD_FROM_DEVICE_TOOL);
 }
 
 // Returns the tool with what its app needs next to the result.
@@ -44,7 +44,7 @@ export function withAppResult<D extends AnyToolDefinition>(def: D, apps: readonl
 export function isCalledByApp(def: AnyToolDefinition, apps: readonly McpApp[]): boolean {
   if (def.name === SIGN_UPLOAD_TOOL) return apps.includes("asset-upload");
   const app = APP_OF_TOOL[def.name];
-  return app !== undefined && apps.includes(app) && !def.annotations.destructiveHint && def.name !== UPLOAD_FROM_COMPUTER_TOOL;
+  return app !== undefined && apps.includes(app) && !def.annotations.destructiveHint && def.name !== UPLOAD_FROM_DEVICE_TOOL;
 }
 
 // Returns a listed tool marked for the model only, unless an app calls it, so a host
@@ -115,7 +115,7 @@ export function attachApps(
   const viewTools = new Set(viewToolsOf(named, apps));
   attachAppShownHint(server, viewTools, routing?.routers);
   attachReplyGuidance(server, viewTools, new Set(shortened));
-  if (viewTools.has(UPLOAD_FROM_COMPUTER_TOOL)) attachLocalFileGuard(server);
+  if (viewTools.has(UPLOAD_FROM_DEVICE_TOOL)) attachLocalFileGuard(server);
 }
 
 // The listed asset tools whose result opens in an app.

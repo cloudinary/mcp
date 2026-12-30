@@ -258,9 +258,9 @@ Precedence: CLI flag > environment variable > built-in default.
 
 In local mode (API key and secret), the gallery shows a thumbnail, and the asset details screen a larger preview, for an asset of the `authenticated` delivery type through a signed URL. The server builds and signs that URL on your machine, the API secret never reaches the app, and each thumbnail or preview counts as a transformation in your account.
 
-The `upload-from-computer` tool opens the upload app as a file picker, for files on your own computer (up to 100 MB each). For each file, the app asks the `sign-upload` tool to sign the upload, then sends the file straight from the chat to the Cloudinary Upload API (`https://api.cloudinary.com`, or `api-eu` / `api-ap` for those regions). The file never passes through the MCP server. The upload app lists the three Upload API origins in its CSP (`connectDomains`), so the host lets it reach them.
+The `upload-from-device` tool opens the upload app as a file picker, for files on your own device (up to 100 MB each). For each file, the app asks the `sign-upload` tool to sign the upload, then sends the file straight from the chat to the Cloudinary Upload API (`https://api.cloudinary.com`, or `api-eu` / `api-ap` for those regions). The file never passes through the MCP server. The upload app lists the three Upload API origins in its CSP (`connectDomains`), so the host lets it reach them.
 
-While the server lists `upload-from-computer`, a file on your computer goes through it. `upload-asset` then takes remote sources only (HTTPS and HTTP URLs, S3 and Google Storage buckets, FTP, and data URIs): on a host that shows MCP Apps, it refuses a local path or `file://` URL before sending anything and tells the model to call `upload-from-computer`. With the upload app off, on a host without MCP Apps, or when `upload-asset` runs through a dynamic tool, a local server still uploads a `file://` path with `upload-asset`.
+While the server lists `upload-from-device`, a file on your device goes through it. `upload-asset` then takes remote sources only (HTTPS and HTTP URLs, S3 and Google Storage buckets, FTP, and data URIs): on a host that shows MCP Apps, it refuses a local path or `file://` URL before sending anything and tells the model to call `upload-from-device`. With the upload app off, on a host without MCP Apps, or when `upload-asset` runs through a dynamic tool, a local server still uploads a `file://` path with `upload-asset`.
 
 #### Usage analytics
 
@@ -494,9 +494,9 @@ Applies transformations to existing assets using Cloudinary's explicit API.
 Transform asset "sample" with transformations "c_fill,w_500,h_500/e_sepia"
 ```
 
-### `upload-from-computer`
+### `upload-from-device`
 
-Opens a file picker in the chat, so the user can upload files from their own computer. It uploads nothing itself: the view signs each file with `sign-upload` and sends it straight to the Cloudinary Upload API. The server leaves it out when the `asset-upload` app is off.
+Opens a file picker in the chat, so the user can upload files from their own device, such as a computer or a phone. It uploads nothing itself: the view signs each file with `sign-upload` and sends it straight to the Cloudinary Upload API. The server leaves it out when the `asset-upload` app is off.
 
 **Parameters:**
 
@@ -628,7 +628,7 @@ mcp/
 │   │       ├── asset-details-app.ts  # Single-asset detail UI
 │   │       ├── asset-upload-app.ts   # Upload UI and file picker
 │   │       ├── attach.ts             # Connects the apps to a request's selection
-│   │       ├── upload-from-computer.ts # Tool that opens the file picker
+│   │       ├── upload-from-device.ts # Tool that opens the file picker
 │   │       ├── local-file-guard.ts   # Sends local files from upload-asset to the picker
 │   │       ├── next-steps.ts         # Asks the model to offer a next step
 │   │       ├── telemetry.ts          # Usage analytics settings

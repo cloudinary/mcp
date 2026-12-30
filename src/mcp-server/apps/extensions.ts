@@ -23,7 +23,7 @@ import {
   injectTelemetry,
   resolveAppTelemetry,
 } from "./telemetry.js";
-import { UPLOAD_API_ORIGINS, UPLOAD_FROM_COMPUTER_TOOL } from "./upload-from-computer.js";
+import { UPLOAD_API_ORIGINS, UPLOAD_FROM_DEVICE_TOOL } from "./upload-from-device.js";
 import { appRoutingOf, getRouterHtml, injectAppCalls, ROUTER_URI_TEMPLATE, routerUri } from "./router.js";
 import { appUri, appUriTemplate, MCP_APP_MIME_TYPE } from "./uri.js";
 
@@ -82,11 +82,11 @@ const APP_SPECS: readonly AppSpec[] = [
   {
     app: "asset-upload",
     name: "Asset Upload",
-    description: "Pick files on your computer and upload them without leaving the chat",
+    description: "Pick files on your device and upload them without leaving the chat",
     tools: [
       { tool: "upload-asset", title: "Upload Asset" },
       // The same app, opened as a file picker.
-      { tool: UPLOAD_FROM_COMPUTER_TOOL, title: "Upload From Computer" },
+      { tool: UPLOAD_FROM_DEVICE_TOOL, title: "Upload From Device" },
     ],
     render: getAssetUploadHtml,
     // The file picker posts each file straight to the Upload API.

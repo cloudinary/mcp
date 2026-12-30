@@ -5,7 +5,7 @@
 // Module -> sub-module -> tool names. A tool is in one sub-module.
 export const MODULES: Record<string, Record<string, string[]>> = {
   assets: {
-    upload: ["upload-asset", "upload-from-computer", "sign-upload"],
+    upload: ["upload-asset", "upload-from-device", "sign-upload"],
     manage: [
       "asset-rename",
       "asset-update",
@@ -177,7 +177,7 @@ export const PUBLIC_TOOLS: string[] = ["get-tx-reference"];
 // The most used tools, and the ones their results need.
 export const ESSENTIAL_TOOLS: string[] = [
   "upload-asset",
-  "upload-from-computer",
+  "upload-from-device",
   "sign-upload",
   "asset-rename",
   "asset-update",
@@ -204,7 +204,7 @@ export const ESSENTIAL_TOOLS: string[] = [
 export const PRESETS: Record<string, string[] | string> = {
   core: [
     "upload-asset",
-    "upload-from-computer",
+    "upload-from-device",
     "sign-upload",
     "asset-rename",
     "asset-update",
@@ -255,7 +255,7 @@ export const PRESETS: Record<string, string[] | string> = {
   chatgpt: "t_core",
   // The tools of each server that preceded this one; a new sub-module joins the preset that has the rest of its module.
   "asset-management":
-    "m_assets,-op_upload-from-computer/m_collections/m_transformations,x_transformations:named/m_generation:image/m_generation:video/m_settings:usage",
+    "m_assets,-op_upload-from-device/m_collections/m_transformations,x_transformations:named/m_generation:image/m_generation:video/m_settings:usage",
   "environment-config":
     "m_settings,x_settings:usage,x_settings:mcp/m_transformations:named/m_video:streaming-profiles",
   "structured-metadata": "m_structured-metadata",

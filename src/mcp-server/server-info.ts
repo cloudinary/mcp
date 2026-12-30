@@ -20,12 +20,12 @@ export const serverInfo: Omit<Implementation, "name" | "version"> = {
   })),
 };
 
-// A server that lists upload-from-computer sends every local file through it. Without it a local
+// A server that lists upload-from-device sends every local file through it. Without it a local
 // server reads file:// paths, and a hosted one has no filesystem access and offers sign-upload instead.
 function uploadGuidance(picker: boolean): string {
   return "- Uploading: upload-asset accepts an HTTPS URL, a private S3 or Google Storage bucket URL, or an FTP address. "
     + (picker
-      ? "For a file on the user's computer, always call upload-from-computer: it opens a view in the chat where the user picks the files, and the view uploads them. "
+      ? "For a file on the user's device, always call upload-from-device: it opens a view in the chat where the user picks the files, and the view uploads them. "
         + "It uploads nothing by itself, so tell the user in one short sentence to choose the files there, and do not say that anything was uploaded."
       : isRemoteMCP()
       ? "For a file on the user's machine, use sign-upload and POST the file directly to the Upload API. Paths inside the assistant's own sandbox are not reachable."
@@ -41,7 +41,7 @@ function viewGuidance(tools: string[]): string {
 
 // Builds the instructions for a connection from the listed tools whose result opens in an app.
 export function buildInstructions(viewTools: ReadonlySet<string> = new Set()): string {
-  const shown = [...viewTools].filter((name) => name !== "upload-from-computer").sort();
+  const shown = [...viewTools].filter((name) => name !== "upload-from-device").sort();
   // "Click one" fits only a server that shows the gallery.
   const example = viewTools.has("list-images") || viewTools.has("search-assets")
     ? "Here are your latest images. Click one you like and tell me what you'd like to do with it, maybe a crop for Instagram?"
@@ -49,7 +49,7 @@ export function buildInstructions(viewTools: ReadonlySet<string> = new Set()): s
   return `Cloudinary: store, find, edit, transform and generate images and videos in the user's Cloudinary account.
 
 - Creating images: when the user wants a new image or a variation of an existing one, use generate-image (from a text prompt) or generate-image-from-images (a prompt plus up to 4 reference images by URL or asset_id). The result is saved directly to the account, ready to deliver and transform, with no separate upload step. Use model.mode "auto" unless the user names a model.
-${uploadGuidance(viewTools.has("upload-from-computer"))}
+${uploadGuidance(viewTools.has("upload-from-device"))}
 - Finding: search-assets is the main entry point (tags, folder, format, metadata, dates) and returns the asset_id and public_id other tools need. visual-search-assets finds images by a text description or a similar image. list-images, list-videos and list-files are for plain listing.
 - Identifiers: get-asset-details, asset-update and delete-asset take asset_id; manage-asset-tags, asset-rename and transform-asset take public_id.
 - Transforming: transform-asset creates derived versions (resize, crop, format, effects). Call get-tx-reference once per session first for valid syntax.${viewGuidance(shown)}

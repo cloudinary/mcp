@@ -8,7 +8,7 @@ import { createConsoleLogger } from "../../src/mcp-server/console-logger.ts";
 import { ToolCatalog } from "../../src/mcp-server/selection/catalog.ts";
 import { createServerForRequest } from "../../src/mcp-server/selection/server.ts";
 
-const PICKER = "upload-from-computer", SIGN = "get-signed-thumbnails", ARCHIVE = "get-archive-download";
+const PICKER = "upload-from-device", SIGN = "get-signed-thumbnails", ARCHIVE = "get-archive-download";
 const HOSTED = "OAUTH_WRAPPER_ORIGIN";
 
 type Ui = { resourceUri?: string; visibility?: string[] };
