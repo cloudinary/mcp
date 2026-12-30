@@ -644,7 +644,7 @@ async function downloadAssets(indices, skipped) {
     var res = await app.callServerTool({
       name: ARCHIVE_TOOL,
       arguments: { assets: picks.map(function(r) {
-        return { public_id: r.public_id, resource_type: r.resource_type || "image", type: r.type || "upload" };
+        return { public_id: r.public_id, resource_type: r.resource_type || "image", type: r.type || "upload", asset_id: r.asset_id };
       }) },
     }, { timeout: TOOL_CALL_TIMEOUT_MS });
 
