@@ -16,7 +16,8 @@ export type AppTelemetry =
     appVersion: string;
   };
 
-const OFF_VALUES = new Set(["off", "false", "0", "no"]);
+const OFF_VALUES = new Set(["off", "false", "0", "no", "none", "disabled"]);
+const DO_NOT_TRACK_VALUES = new Set(["1", "true", "yes", "on"]);
 
 export function telemetryEnabled(
   env: Record<string, string | undefined> = process.env,
@@ -24,8 +25,7 @@ export function telemetryEnabled(
   const setting = (env["CLOUDINARY_MCP_TELEMETRY"] ?? "").trim().toLowerCase();
   if (OFF_VALUES.has(setting)) return false;
   const dnt = (env["DO_NOT_TRACK"] ?? "").trim().toLowerCase();
-  if (dnt === "1" || dnt === "true") return false;
-  return true;
+  return !DO_NOT_TRACK_VALUES.has(dnt);
 }
 
 /** The cloud name only. The API key and secret never leave this function. */

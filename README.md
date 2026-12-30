@@ -264,7 +264,7 @@ While the server lists `upload-from-device`, a file on your device goes through 
 
 #### Usage analytics
 
-The asset gallery, asset details and asset upload apps send anonymous usage events to Cloudinary (`https://analytics-api.cloudinary.com`), so we can see which actions people use and where the apps fail.
+The asset gallery, asset details and asset upload apps send usage events to Cloudinary (`https://analytics-api.cloudinary.com`), so we can see which actions people use and where the apps fail. The events carry your cloud name, so they show which account they come from. This is on by default.
 
 Each event holds:
 
@@ -288,6 +288,10 @@ To turn it off, set either variable before you start the server:
 CLOUDINARY_MCP_TELEMETRY=off npx @cloudinary/mcp start
 DO_NOT_TRACK=1 npx @cloudinary/mcp start
 ```
+
+`CLOUDINARY_MCP_TELEMETRY` also takes `false`, `0`, `no`, `none` and `disabled`; `DO_NOT_TRACK` also takes `true`, `yes` and `on`. On a hosted server only its operator can set them: the people who use it can't turn the events off.
+
+A server that uses another API address than Cloudinary's production ones (`--server-url`) sends no events.
 
 When it is off, the apps send no events and do not ask the host for access to the analytics server. The upload app still asks for access to the Upload API, which its file picker needs.
 

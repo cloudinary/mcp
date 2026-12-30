@@ -859,7 +859,7 @@ function needsSignedThumb(r) {
 `;
 
 // ── JS: Usage analytics (all three apps) ────────────────────────────
-// Anonymous usage events: which action ran, on which host.
+// Usage events: which action ran, on which host, and the account's cloud name.
 export const SHARED_JS_TELEMETRY = /* js */ `
 var TELEMETRY = (window.__MCP_TELEMETRY__ && window.__MCP_TELEMETRY__.enabled) ? window.__MCP_TELEMETRY__ : null;
 var ANALYTICS_URL = "https://analytics-api.cloudinary.com/";
