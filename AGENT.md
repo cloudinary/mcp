@@ -263,6 +263,7 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/apps/listing.test.ts` | Which tools are marked for the model only, the reply guidance |
 | `test/apps/api-address.test.ts` | Uploads, page policy and analytics on another API address |
 | `test/apps/archive-download.test.ts` | The gallery's ZIP: a signed link, or a stored ZIP that is deleted in every case |
+| `test/apps/signed-previews.test.ts` | Preview signatures, and the server instructions about views |
 | `test/apps/telemetry.test.ts` | The values that turn the usage events off |
 | `test/browser/*.pw.ts` | The built apps in a local fake chat host with mock data, and the built server over stdio and HTTP. Playwright, not `bun test`; no Cloudinary account and no request leaves the machine |
 | `test/selection/configure.test.ts` | `configure-mcp`: its presets, the configuration of each request, the app resource |
