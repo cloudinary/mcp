@@ -92,6 +92,7 @@ describe("sign-upload selection", () => {
     expect(resolve("/mcp").tools).toContain("sign-upload");
     expect(resolve("/mcp/m_assets:upload").tools).toEqual([
       "upload-asset",
+      "upload-from-computer",
       "sign-upload",
     ].filter((n) => catalog.toolNames.includes(n)).sort((a, b) =>
       catalog.toolNames.indexOf(a) - catalog.toolNames.indexOf(b)

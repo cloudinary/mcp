@@ -12,6 +12,7 @@ import { UploadRequest$zodSchema } from "../models/uploadrequest.js";
 import { resolveCredentials, signUpload } from "./signUpload.js";
 import type { McpApp } from "./apps/config.js";
 import { registerAppResources } from "./apps/extensions.js";
+import { tool$uploadFromComputer } from "./apps/upload-from-computer.js";
 import { appUri } from "./apps/uri.js";
 import { CONFIGURE_TOOL } from "./selection/configure.js";
 import { attachSkills, loadBundledSkills } from "./skills.js";
@@ -171,6 +172,9 @@ export function registerMCPExtensions(
       return { content: [{ type: "text", text: JSON.stringify(signed, null, 2) }] };
     },
   });
+
+  // Opens the upload app as a file picker; the selection server leaves it out when the app is off.
+  register.tool(tool$uploadFromComputer);
 
   // The tool's app, spread in so it compiles against the generated tool type.
   const configureApp = {

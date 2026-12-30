@@ -43,14 +43,14 @@ describe("--select", () => {
   test("CLOUDINARY_MCP_SELECT, with the option taking precedence", () => {
     process.env["CLOUDINARY_MCP_SELECT"] = "core";
     const core = resolveSelection(undefined, policyFromFlags({}));
-    expect(core.named).toHaveLength(41);
-    expect(resolveSelection(undefined, policyFromFlags({ select: "all" })).named).toHaveLength(128);
+    expect(core.named).toHaveLength(42);
+    expect(resolveSelection(undefined, policyFromFlags({ select: "all" })).named).toHaveLength(129);
   });
 
   test("without it, the default is served", () => {
     const r = resolveSelection(undefined, policyFromFlags({}));
     expect(r).toEqual(resolveSelection(new Request("http://localhost/mcp")));
-    expect(r.named).toHaveLength(41);
+    expect(r.named).toHaveLength(42);
     expect(r.dynamic).toHaveLength(87);
   });
 
@@ -66,7 +66,7 @@ describe("--select", () => {
 
   test("stays within --limit", () => {
     const r = resolveSelection(undefined, policyFromFlags({ select: "all", limit: "core" }));
-    expect(r.named).toHaveLength(41);
+    expect(r.named).toHaveLength(42);
   });
 
   test("bad values fail when the policy is built", () => {

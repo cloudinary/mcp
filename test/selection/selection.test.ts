@@ -32,7 +32,7 @@ const analysis = sorted(Object.values(MODULES["analysis"] ?? {}).flat());
 
 describe("catalog", () => {
   test("every registered tool is grouped", () => {
-    expect(catalog.toolNames.length).toBe(128);
+    expect(catalog.toolNames.length).toBe(129);
     for (const name of catalog.toolNames) {
       expect(catalog.get(name)?.subModules.length).toBeGreaterThan(0);
     }
@@ -53,9 +53,9 @@ describe("catalog", () => {
       .toThrow("Unknown tool");
   });
 
-  test("core is 41 tools", () => {
-    expect(core.length).toBe(41);
-    expect(new Set(core).size).toBe(41);
+  test("core is 42 tools", () => {
+    expect(core.length).toBe(42);
+    expect(new Set(core).size).toBe(42);
   });
 });
 
@@ -107,7 +107,7 @@ describe("deck URLs", () => {
   test("all tools in dynamic mode", () => {
     const r = resolve("/mcp/t_all/fl_dynamic");
     expect(r.mode).toBe("dynamic");
-    expect(r.tools.length).toBe(128);
+    expect(r.tools.length).toBe(129);
   });
 
   test("a module in dynamic mode", () => {
@@ -207,7 +207,7 @@ describe("per-component dynamic", () => {
   test("core named, the rest dynamic", () => {
     const r = resolve("/mcp/t_core/t_all,fl_dynamic");
     expect(r.mode).toBe("dynamic");
-    expect(r.tools.length).toBe(128);
+    expect(r.tools.length).toBe(129);
     expect(sorted(r.named)).toEqual(core);
     expect(r.dynamic.length).toBe(87);
     expect(r.dynamic.some((n) => core.includes(n))).toBe(false);
@@ -223,7 +223,7 @@ describe("per-component dynamic", () => {
   test("a standalone flag makes everything dynamic", () => {
     const r = resolve("/mcp/t_core/t_all/fl_dynamic");
     expect(r.named).toEqual([]);
-    expect(r.dynamic.length).toBe(128);
+    expect(r.dynamic.length).toBe(129);
   });
 
   test("a single dynamic component is fully dynamic", () => {

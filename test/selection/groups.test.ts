@@ -47,7 +47,7 @@ describe("modules", () => {
       Object.keys(MODULES).map((m) => [m, moduleTools(m).length]),
     );
     expect(sizes).toEqual({
-      assets: 23,
+      assets: 24,
       collections: 13,
       "structured-metadata": 11,
       transformations: 8,
@@ -92,9 +92,9 @@ describe("presets", () => {
   };
   const core = sorted(PRESETS["core"] as string[]);
 
-  test("core is the 41 listed tools", () => {
+  test("core is the 42 listed tools", () => {
     expect(split("t_core")).toEqual({ mode: "named", named: core, dynamic: [] });
-    expect(core.length).toBe(41);
+    expect(core.length).toBe(42);
   });
 
   test("default lists core and serves every other tool dynamically", () => {
@@ -110,7 +110,7 @@ describe("presets", () => {
     const served = split("t_essentials");
     expect(served.mode).toBe("dynamic");
     expect(served.named).toEqual(sorted(ESSENTIAL_TOOLS));
-    expect(served.named.length).toBe(21);
+    expect(served.named.length).toBe(22);
     expect(served.dynamic).toEqual(without(tools("t_all"), served.named));
   });
 
@@ -122,7 +122,7 @@ describe("presets", () => {
       named: without(core, generation),
       dynamic: without(split("t_default").dynamic, generation),
     });
-    expect(served.named.length).toBe(36);
+    expect(served.named.length).toBe(37);
     expect(served.dynamic.length).toBe(82);
   });
 

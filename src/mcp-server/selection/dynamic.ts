@@ -18,6 +18,8 @@ export type DynamicOptions = {
   inlineSchemas?: InlineSchemas | undefined;
   // The app resource of an executor, when it can run a tool with an app.
   appUriOf?: (executor: string) => string | undefined;
+  // True when an app runs a tool through the executor.
+  calledByApp?: (executor: string) => boolean;
   // Tools the executors run that search and describe leave out.
   hidden?: CatalogEntry[];
   // Tools in the tool list, which describe also covers.
@@ -425,11 +427,14 @@ export function registerDynamicMode(
   getSDK: () => CloudinaryCore,
   options: DynamicOptions,
 ): void {
-  const { level, inlineSchemas, appUriOf, hidden = [], quality } = options;
+  const { level, inlineSchemas, appUriOf, calledByApp, hidden = [], quality } = options;
   const runnable = byName([...entries, ...hidden]);
   const appMeta = (executor: string) => {
     const resourceUri = appUriOf?.(executor);
-    return resourceUri ? { _meta: { ui: { resourceUri } } } : {};
+    // An executor no app needs is for the model only, so a host refuses it to an app.
+    const visibility = calledByApp && !calledByApp(executor) ? { visibility: ["model"] } : {};
+    const ui = { ...(resourceUri ? { resourceUri } : {}), ...visibility };
+    return Object.keys(ui).length > 0 ? { _meta: { ui } } : {};
   };
 
   if (level === 1) {
@@ -502,7 +507,7 @@ function registerSingleTool(
   runnable: Map<string, CatalogEntry>,
   getSDK: () => CloudinaryCore,
   { inlineSchemas, listed = [], quality }: DynamicOptions,
-  appMeta: { _meta?: { ui: { resourceUri: string } } },
+  appMeta: { _meta?: { ui: { resourceUri?: string; visibility?: string[] } } },
 ): void {
   const executorOf = () => SINGLE_TOOL;
   const describeOptions = { dynamic: byName(entries), listed: byName(listed), executorOf, quality };

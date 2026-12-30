@@ -27,17 +27,18 @@ describe("executors declare the router app", () => {
     const { routing, apps } = serve("/mcp/all,fl_dynamic");
     expect(apps).toEqual({
       "execute-read": routerUri("execute-read"),
+      "execute-write": routerUri("execute-write"),
       "execute-destructive": routerUri("execute-destructive"),
     });
     expect(Object.keys(routing!.routers["execute-read"]!).sort()).toEqual(READ_APPS);
     expect(routing!.routers["execute-destructive"]).toEqual({ "upload-asset": "asset-upload" });
-    expect(routing!.routers["execute-write"]).toBeUndefined();
+    expect(routing!.routers["execute-write"]).toEqual({ "upload-from-computer": "asset-upload" });
   });
 
   test("level 3: the one executor", () => {
     const { routing, apps } = serve("/mcp/all,fl_dynamic:3");
     expect(apps).toEqual({ execute: routerUri("execute") });
-    expect(Object.keys(routing!.routers["execute"]!).sort()).toEqual([...READ_APPS, "upload-asset"].sort());
+    expect(Object.keys(routing!.routers["execute"]!).sort()).toEqual([...READ_APPS, "upload-asset", "upload-from-computer"].sort());
   });
 
   test("level 1: the single tool", () => {
@@ -68,8 +69,14 @@ describe("executors declare the router app", () => {
 
   test("one app on: the router covers only its tools", () => {
     const { routing, apps } = serve("/mcp/all,fl_dynamic", ["asset-upload"]);
-    expect(apps).toEqual({ "execute-destructive": routerUri("execute-destructive") });
-    expect(routing!.routers).toEqual({ "execute-destructive": { "upload-asset": "asset-upload" } });
+    expect(apps).toEqual({
+      "execute-write": routerUri("execute-write"),
+      "execute-destructive": routerUri("execute-destructive"),
+    });
+    expect(routing!.routers).toEqual({
+      "execute-write": { "upload-from-computer": "asset-upload" },
+      "execute-destructive": { "upload-asset": "asset-upload" },
+    });
   });
 
   test("no dynamic tools: no routing", () => {
@@ -98,7 +105,7 @@ describe("pages", () => {
       window["addEventListener"] = (_: string, listener: typeof receive) => { receive = listener; };
       const page = { open() {}, write() {}, close() {} };
       new Function("window", "document", script)(window, page);
-      receive({ data: { jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { name } } } });
+      receive({ source: window["parent"], data: { jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { name } } } });
       return window["__MCP_TOOL_NAME__"];
     };
     for (const name of ["list-images", "list_images", "ListImages", "mcp__cld__list_images"]) expect(opened(name)).toBe("list-images");

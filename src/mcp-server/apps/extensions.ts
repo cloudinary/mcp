@@ -15,13 +15,36 @@ import { getAssetDetailsHtml } from "./asset-details-app.js";
 import { getAssetUploadHtml } from "./asset-upload-app.js";
 import { getMcpConfigHtml } from "./mcp-config-app.js";
 import type { McpApp } from "./config.js";
+import type { CloudinaryCore } from "../../core.js";
+import {
+  ANALYTICS_ORIGIN,
+  configuredCloudName,
+  injectCloudName,
+  injectTelemetry,
+  resolveAppTelemetry,
+} from "./telemetry.js";
+import { UPLOAD_API_ORIGINS, UPLOAD_FROM_COMPUTER_TOOL } from "./upload-from-computer.js";
 import { appRoutingOf, getRouterHtml, injectAppCalls, ROUTER_URI_TEMPLATE, routerUri } from "./router.js";
 import { appUri, appUriTemplate, MCP_APP_MIME_TYPE } from "./uri.js";
 
-const CSP_RESOURCE_DOMAINS = [
-  "https://res.cloudinary.com",
-  "https://*.cloudinary.com",
-];
+// Exact hosts, not *.cloudinary.com. resourceDomains also covers scripts and
+// styles, and res.cloudinary.com serves customer uploads, so a wildcard
+// would let a script load from any cloud.
+// - res.cloudinary.com: the shared CDN that delivers most assets.
+// - <cloud_name>-res.cloudinary.com: the delivery host of an account with a
+//   private CDN distribution.
+// A custom delivery hostname (CNAME) is not listed. The apps load its media
+// from the shared CDN instead (loadableUrl in app-shared.ts).
+const SHARED_DELIVERY_ORIGIN = "https://res.cloudinary.com";
+
+export function cspResourceDomains(cloudName: string | undefined): string[] {
+  const name = (cloudName ?? "").trim().toLowerCase();
+  // A cloud name that is not a valid hostname label adds no host.
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(name)) {
+    return [SHARED_DELIVERY_ORIGIN];
+  }
+  return [SHARED_DELIVERY_ORIGIN, `https://${name}-res.cloudinary.com`];
+}
 
 type AppSpec = {
   app: McpApp;
@@ -29,7 +52,10 @@ type AppSpec = {
   description: string;
   tools: readonly { tool: string; title: string }[];
   render: (toolName?: string) => string;
-  // Part of the server's own configuration, not shown as a feature.
+  // Origins the app itself sends requests to, listed whatever the analytics
+  // setting.
+  connectDomains?: readonly string[];
+  // Part of the server's own configuration, not shown as a feature. It sends no usage analytics.
   internal?: boolean;
 };
 
@@ -56,9 +82,15 @@ const APP_SPECS: readonly AppSpec[] = [
   {
     app: "asset-upload",
     name: "Asset Upload",
-    description: "Pick a file or URL, set options, and upload without leaving the chat",
-    tools: [{ tool: "upload-asset", title: "Upload Asset" }],
+    description: "Pick files on your computer and upload them without leaving the chat",
+    tools: [
+      { tool: "upload-asset", title: "Upload Asset" },
+      // The same app, opened as a file picker.
+      { tool: UPLOAD_FROM_COMPUTER_TOOL, title: "Upload From Computer" },
+    ],
     render: getAssetUploadHtml,
+    // The file picker posts each file straight to the Upload API.
+    connectDomains: UPLOAD_API_ORIGINS,
   },
   {
     app: "mcp-config",
@@ -79,7 +111,29 @@ export const APP_INFO = APP_SPECS.filter((s) => !s.internal).map(({ app, name, d
   tools: tools.map((t) => t.tool),
 }));
 
-function appResourceContent(uri: URL, html: string) {
+// The origins a host lets the apps on a page send requests to.
+export function cspConnectDomains(apps: readonly McpApp[], telemetryEnabled: boolean): string[] {
+  const specs = APP_SPECS.filter((spec) => apps.includes(spec.app));
+  return [
+    ...(telemetryEnabled && specs.some((spec) => !spec.internal) ? [ANALYTICS_ORIGIN] : []),
+    ...specs.flatMap((spec) => spec.connectDomains ?? []),
+  ];
+}
+
+// The page of one app, with what the server knows written into it.
+function appHtml(spec: AppSpec, client: CloudinaryCore, toolName?: string): string {
+  const html = spec.render(toolName);
+  if (spec.internal) return html;
+  const cloudName = client._options.cloud_name;
+  return injectCloudName(
+    injectTelemetry(html, resolveAppTelemetry(cloudName)),
+    configuredCloudName(cloudName),
+  );
+}
+
+function appResourceContent(apps: readonly McpApp[], uri: URL, html: string, client: CloudinaryCore) {
+  const cloudName = client._options.cloud_name;
+  const connectDomains = cspConnectDomains(apps, resolveAppTelemetry(cloudName).enabled);
   return {
     contents: [{
       uri: uri.toString(),
@@ -87,7 +141,10 @@ function appResourceContent(uri: URL, html: string) {
       text: html,
       _meta: {
         ui: {
-          csp: { resourceDomains: CSP_RESOURCE_DOMAINS },
+          csp: {
+            resourceDomains: cspResourceDomains(configuredCloudName(cloudName)),
+            ...(connectDomains.length ? { connectDomains } : {}),
+          },
           permissions: { clipboardWrite: {} },
         },
       },
@@ -122,12 +179,12 @@ export function registerAppResources(
         }),
       }),
       scopes: [],
-      read: async (_client, uri, vars, _extra) => {
+      read: async (client, uri, vars, _extra) => {
         const routing = appRoutingOf(server);
         const tools = routing?.routers[String(vars["executor"] ?? "")] ?? {};
         const render = (app: McpApp) =>
-          injectAppCalls(APP_SPECS.find((spec) => spec.app === app)!.render(), routing);
-        return appResourceContent(uri, getRouterHtml(tools, render));
+          injectAppCalls(appHtml(APP_SPECS.find((spec) => spec.app === app)!, client), routing);
+        return appResourceContent([...new Set(Object.values(tools))], uri, getRouterHtml(tools, render), client);
       },
     });
   }
@@ -149,9 +206,9 @@ export function registerAppResources(
         }),
       }),
       scopes: [],
-      read: async (_client, uri, vars, _extra) => {
+      read: async (client, uri, vars, _extra) => {
         const tool = String(vars["tool"] ?? "");
-        return appResourceContent(uri, injectAppCalls(spec.render(tool || undefined), appRoutingOf(server)));
+        return appResourceContent([spec.app], uri, injectAppCalls(appHtml(spec, client, tool || undefined), appRoutingOf(server)), client);
       },
     });
   }

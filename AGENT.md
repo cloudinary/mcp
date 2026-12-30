@@ -17,6 +17,7 @@ Most files are regenerated. A change in the wrong place is lost, or blocks the n
 | Type check | `bunx tsc --noEmit` |
 | Lint | `npm run lint` |
 | Test | `npm test` (runs `bun test`) |
+| Test the apps in a browser | `npx playwright install chromium` once, then `npm run test:apps` (builds first) |
 | Run stdio | `node bin/mcp-server.js start` |
 | Run HTTP | `node bin/mcp-server.js serve` (port 2718) |
 | Regenerate | `speakeasy run` (normally done by the Generate workflow) |
@@ -255,13 +256,25 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/selection/signUpload.test.ts` | Signature test vectors, serialization, credential resolution |
 | `test/selection/builder-grid.test.ts` | The builder after one click from each preset: verified, stable, short, nothing to drop; known cases |
 | `test/apps/router.test.ts` | Apps in dynamic mode: the router on each executor at every level, the call map, apps off |
+| `test/apps/attach.test.ts` | The apps' own tools, the file picker, which tools an app may call, local files in flat and wrapped arguments |
+| `test/browser/*.pw.ts` | The built apps in a local fake chat host with mock data, and the built server over stdio and HTTP. Playwright, not `bun test`; no Cloudinary account and no request leaves the machine |
 | `test/selection/configure.test.ts` | `configure-mcp`: its presets, the configuration of each request, the app resource |
 | `test/selection/describe.test.ts` | `describe-mcp-tool`: the definition it returns, app-only visibility, run by the executors, absent from search and the catalog |
 | `test/skills/skills.test.ts` | The skills extension: list, get, file and directory reads |
 | `scripts/skills.test.mjs` | Quoting of non-string skill metadata |
 | `scripts/tools-changelog.test.mjs` | The release-notes script |
 
-CI (`.github/workflows/test.yaml`) runs the type check and the tests on every pull request and on `main`.
+CI (`.github/workflows/test.yaml`) runs the type check and `bun test` on every pull request and on `main`. It does not run the browser tests: run them after a change in `src/mcp-server/apps/`.
+
+## MCP Apps
+
+`apps/attach.ts` connects the apps to a request's selection, and `selection/server.ts` calls it. The build bundles the apps' client SDK into `apps/app-sdk-bundle.ts` (`scripts/build-app-sdk.mjs`), which git ignores.
+
+- An app is a page in a template literal: no backticks or `${` in its script, and backslashes are doubled.
+- A tool that only an app calls is registered in `attachApps`, never in the catalog, so no selection names it and no executor runs it. `app-only-guard.ts` refuses it to a client that says it shows no apps; over stateless HTTP an older client does not say, and is let through. Register it only when the tool it serves is in the selection, so it stays within the policy.
+- Every other listed tool is marked for the model only, unless an app calls it (`isCalledByApp`), and so is a dynamic executor that runs no such tool.
+- The analytics events carry fixed names and buckets only. Never add an asset name, URL, search text or error message to one.
+- Text from the account is data: an app that hands it to the model says so in the message.
 
 ## `sign-upload`
 

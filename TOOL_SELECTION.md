@@ -259,11 +259,11 @@ Most of what a tool list costs is parameter descriptions. `q_` sets how much of 
 
 | Item | The model gets | `core`, about |
 |---|---|---|
-| `q_max`, or no `q_` | The complete definition | 56,000 tokens |
+| `q_max`, or no `q_` | The complete definition | 60,000 tokens |
 | `q_auto:best` | Every parameter, with the first sentence of its text | 32,000 |
 | `q_auto` or `q_auto:good` | Every parameter, with a sentence only where the model writes free text | 22,000 |
-| `q_auto:eco` | Mandatory and common parameters, and the names of the others | 11,000 |
-| `q_auto:low` | Name and summary | 5,000 |
+| `q_auto:eco` | Mandatory and common parameters, and the names of the others | 12,000 |
+| `q_auto:low` | Name and summary | 6,000 |
 
 Start with `q_auto`. Use `q_auto:eco` when the client lets the model call [`describe-tool`](#how-a-model-uses-it), which returns what the list leaves out and is listed whenever a listed tool is shortened.
 
