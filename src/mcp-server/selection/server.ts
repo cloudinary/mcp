@@ -234,7 +234,7 @@ export function createServerForRequest(
     if (shortList) {
       registerDescribeTool(created.server, [], { listed, quality, rewriteFor });
     }
-    attachApps(created.server, created.getClient, { apps, named, dynamic: [], shortened, uploads });
+    attachApps(created.server, created.getClient, { apps, named, dynamic: [], shortened, uploads, logger: deps.logger });
     attachInstructions(uploads, viewTools, introduced);
     return created;
   }
@@ -266,7 +266,7 @@ export function createServerForRequest(
     if (!app || !enabledApps.has(app)) continue;
     (routing.routers[executorName(level, e.tier)] ??= {})[e.def.name] = app;
   }
-  attachApps(created.server, created.getClient, { apps, named, dynamic, shortened, routing, uploads });
+  attachApps(created.server, created.getClient, { apps, named, dynamic, shortened, routing, uploads, logger: deps.logger });
   attachInstructions(uploads, viewTools, introduced);
   setAppRouting(created.server, routing);
   registerDynamicMode(created.server, entries, created.getClient, {

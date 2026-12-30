@@ -6,11 +6,12 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type { CloudinaryCore } from "../../core.js";
 import { isRemoteMCP } from "../../hooks/runtimeMode.js";
+import type { ConsoleLogger } from "../console-logger.js";
 import type { AnyToolDefinition } from "../selection/catalog.js";
 import { type MCPServerContext, mcpServerContext } from "../shared.js";
 import type { ToolDefinition } from "../tools.js";
 import { APP_ONLY_META, attachAppOnlyGuard } from "./app-only-guard.js";
-import { ARCHIVE_DOWNLOAD_TOOL, tool$getArchiveDownload } from "./archive-download.js";
+import { ARCHIVE_DOWNLOAD_TOOL, archiveDownloadTool } from "./archive-download.js";
 import { enabledAppUriPrefixes, type McpApp } from "./config.js";
 import { APP_OF_TOOL } from "./extensions.js";
 import { attachUploadRoutes } from "./local-file-guard.js";
@@ -90,13 +91,14 @@ export type ServedApps = {
   routing?: AppRouting | undefined;
   // How local files are uploaded on the connection.
   uploads: UploadContext;
+  logger: ConsoleLogger;
 };
 
 // Adds the apps' own tools, and what the model is told about the apps.
 export function attachApps(
   server: McpServer,
   getClient: () => CloudinaryCore,
-  { apps, named, dynamic, shortened, routing, uploads }: ServedApps,
+  { apps, named, dynamic, shortened, routing, uploads, logger }: ServedApps,
 ): void {
   const served = new Set([...named, ...dynamic]);
   const opens = (app: McpApp) =>
@@ -110,7 +112,7 @@ export function attachApps(
   }
   // Can store a ZIP in the account, so it follows the tool that does the same.
   if (opens("asset-gallery") && served.has("generate-archive")) {
-    registerAppTool(server, getClient, tool$getArchiveDownload);
+    registerAppTool(server, getClient, archiveDownloadTool(logger));
     appTools.push(ARCHIVE_DOWNLOAD_TOOL);
   }
   if (routing) for (const name of appTools) routing.calls[name] = {};

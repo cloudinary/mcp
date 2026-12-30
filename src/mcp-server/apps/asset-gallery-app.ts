@@ -621,7 +621,12 @@ function downloadOne(idx, skipped) {
 var ARCHIVE_TOOL = "get-archive-download";
 var ARCHIVE_URL_KEY = "cloudinary/archiveUrl";
 var ARCHIVE_ID_KEY = "cloudinary/archiveId";
-var ZIP_BLOCKED_HELP = "This account does not deliver ZIP files. To allow it, turn on \\"Allow delivery of PDF and ZIP files\\" in the Cloudinary Console under Settings > Security. Then download again.";
+
+// A link that this server signed: to a production API, or to the one it is set up with.
+function isDownloadLink(link) {
+  if (typeof link !== "string") return false;
+  return link.indexOf("https://") === 0 || (!!OWN_API_ORIGIN && link.indexOf(OWN_API_ORIGIN + "/") === 0);
+}
 
 async function downloadAssets(indices, skipped) {
   var picks = [];
@@ -648,18 +653,13 @@ async function downloadAssets(indices, skipped) {
       showError("Download Failed", unwrapApiError(data && data._message));
       return;
     }
-    if (data.status === "restricted") {
-      track("error", { error_code: "archive_restricted" });
-      showError("These can't be downloaded as one ZIP", "The selection has restricted assets, and a ZIP of them would not be restricted. Download them one at a time, or select only public assets.");
-      return;
-    }
-    if (data.status === "blocked") {
-      track("error", { error_code: "archive_blocked" });
-      showError("The ZIP can't be downloaded", ZIP_BLOCKED_HELP);
+    if (data.status === "unavailable") {
+      track("error", { error_code: "archive_unavailable" });
+      showError("These can't be downloaded together", "With this sign-in there is no ZIP download. Download the assets one at a time.");
       return;
     }
     var link = res && res._meta && res._meta[ARCHIVE_URL_KEY];
-    if (typeof link !== "string" || link.indexOf("https://") !== 0) {
+    if (!isDownloadLink(link)) {
       showError("Download Failed", "The server returned no download link.");
       return;
     }
