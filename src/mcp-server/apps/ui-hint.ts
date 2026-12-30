@@ -8,6 +8,7 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import { matchTool } from "../selection/names.js";
+import { UPLOAD_FROM_DEVICE_TOOL } from "./upload-from-device.js";
 import { MCP_APP_MIME_TYPE } from "./uri.js";
 
 // The key a client uses in `capabilities.extensions` to declare MCP Apps.
@@ -75,7 +76,7 @@ export function attachAppShownHint(
     const result = await next(request, ctx);
     const name = appToolOf(request.params, appTools, routers);
     // The picker says by itself what is open.
-    if (name === undefined || name === "upload-from-device") return result;
+    if (name === undefined || name === UPLOAD_FROM_DEVICE_TOOL) return result;
     return clientAppSupport(server, ctx) === "yes" ? withAppShownHint(result) : result;
   });
 }

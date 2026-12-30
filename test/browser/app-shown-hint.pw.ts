@@ -169,7 +169,7 @@ test("with the apps turned off, nothing says that a result opens in a view", asy
     expect(description(name), name).not.toContain("interactive view");
     expect(description(name), name).not.toContain("in the view");
     expect(description(name), name).toContain("end with one short, inviting question that offers a next step");
-    expect(description(name), name).toContain("Wait for the user's answer before you act on the offer.");
+    expect(description(name), name).toContain("Wait for the user's answer before you act on it.");
   }
 });
 
@@ -194,8 +194,8 @@ test("with one app on, only its tools are told about the view", async () => {
   expect(instructions).toContain("on a host that supports MCP Apps, get-asset-details can show the result");
   const { tools } = await client.listTools();
   const description = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
-  expect(description("get-asset-details")).toContain("this result opens in one");
-  expect(description("list-images")).not.toContain("this result opens in one");
+  expect(description("get-asset-details")).toContain("the user already sees this result");
+  expect(description("list-images")).not.toContain("the user already sees this result");
 });
 
 test("a client without views is told of none, and still offers a next step", async () => {

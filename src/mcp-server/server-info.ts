@@ -3,6 +3,7 @@
  */
 
 import type { Implementation } from "@modelcontextprotocol/sdk/types.js";
+import { UPLOAD_FROM_DEVICE_TOOL } from "./apps/upload-from-device.js";
 import {
   localFileText,
   NO_PICKER_WARNING,
@@ -40,7 +41,7 @@ export function buildInstructions(
   viewTools: ReadonlySet<string> = new Set(),
   uploading: string = REMOTE_SOURCES,
 ): string {
-  const shown = [...viewTools].filter((name) => name !== "upload-from-device").sort();
+  const shown = [...viewTools].filter((name) => name !== UPLOAD_FROM_DEVICE_TOOL).sort();
   // "Click one" fits only a server that shows the gallery.
   const example = viewTools.has("list-images") || viewTools.has("search-assets")
     ? "Here are your latest images. Click one you like and tell me what you'd like to do with it, maybe a crop for Instagram?"
@@ -52,7 +53,7 @@ export function buildInstructions(
 - Finding: search-assets is the main entry point (tags, folder, format, metadata, dates) and returns the asset_id and public_id other tools need. visual-search-assets finds images by a text description or a similar image. list-images, list-videos and list-files are for plain listing.
 - Identifiers: get-asset-details, asset-update and delete-asset take asset_id; manage-asset-tags, asset-rename and transform-asset take public_id.
 - Transforming: transform-asset creates derived versions (resize, crop, format, effects). Call get-tx-reference once per session first for valid syntax.${viewGuidance(shown)}
-- Next steps: after you show, find, upload, generate or transform assets, offer one next step as a question, for example "${example}" Fit it to what this user has been doing in the conversation and what you know about how they work; with nothing to go on, offer to transform, tag or share. Offer only what your available tools can do. Skip the offer after an error or an empty result, or when the user already said what comes next, and wait for the answer before you start.
+- Next steps: after you show, find, upload, generate or transform assets, offer one next step as a question, for example "${example}" Fit it to what this user has been doing in the conversation and what you know about how they work; with nothing to go on, offer to transform, tag or share. Offer only what your available tools can do. Make no offer in the middle of a larger task, after an error or an empty result, or when the user already said what comes next, and wait for the answer before you start.
 - Overwrites: upload-asset replaces an existing public_id by default, and delete-asset is permanent. Confirm with the user first.
 - Docs: https://cloudinary.com/documentation/llms.txt indexes all Cloudinary docs; append .md to a documentation URL for Markdown.`;
 }
@@ -67,7 +68,8 @@ export function attachInstructions(
   // Adds what comes before the instructions.
   introduced: (text: string) => string,
 ): void {
-  const { server, apps } = uploads;
+  const { server, dynamic } = uploads;
+  const hasPicker = [viewTools, dynamic].some((tools) => tools.has(UPLOAD_FROM_DEVICE_TOOL));
   for (const method of ["initialize", "server/discover"] as const) {
     server.server.use(method, async (request, ctx, next) => {
       const result = await next(request, ctx);
@@ -76,7 +78,7 @@ export function attachInstructions(
         ...(routes.upload ? [REMOTE_SOURCES] : []),
         localFileText(routes),
         // A client that says so only here has a tool list that still shows the picker.
-        ...(method === "initialize" && routes.views === "no" && routes.sign && apps.includes("asset-upload") ? [NO_PICKER_WARNING] : []),
+        ...(method === "initialize" && routes.views === "no" && hasPicker ? [NO_PICKER_WARNING] : []),
       ].join(" ");
       return { ...result, instructions: introduced(buildInstructions(routes.views === "no" ? new Set() : viewTools, uploading)) };
     });
