@@ -5,7 +5,7 @@
 import { attachApps, isCalledByApp, viewToolsOf, withAppResult, withoutPicker, withVisibility } from "../apps/attach.js";
 import { APP_OF_TOOL } from "../apps/extensions.js";
 import { type AppRouting, routerUri, setAppRouting } from "../apps/router.js";
-import { SIGN_UPLOAD_TOOL } from "../apps/upload-from-device.js";
+import { SIGN_UPLOAD_TOOL, UPLOAD_FROM_DEVICE_TOOL } from "../apps/upload-from-device.js";
 import { type UploadContext, uploadDefinition, uploadParameter, uploadRoutesOf } from "../apps/upload-routes.js";
 import type {
   Request as ExpressRequest,
@@ -206,6 +206,7 @@ export function createServerForRequest(
   const rewriteOf = (uploads: UploadContext): RewriteFor => async (ctx) => {
     const routes = await uploadRoutesOf(uploads, ctx);
     return {
+      shown: (tool) => tool !== UPLOAD_FROM_DEVICE_TOOL || routes.picker,
       definition: (tool, definition) => uploadDefinition(tool, definition, routes),
       parameter: (_tool, schema) => uploadParameter(schema, routes),
     };

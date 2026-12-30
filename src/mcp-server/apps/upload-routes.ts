@@ -22,6 +22,8 @@ export type UploadRoutes = {
   upload: boolean;
   sign: boolean;
   picker: boolean;
+  // Whether the picker is served to a client that did not say what it shows.
+  pickerServed: boolean;
 };
 
 // What the routes of a connection are read from.
@@ -36,9 +38,7 @@ export type UploadContext = {
 
 type RequestContext = Pick<ServerContext, "mcpReq">;
 
-async function signInHere(getClient: () => CloudinaryCore): Promise<Pick<UploadRoutes, "signIn" | "missing">> {
-  // A hosted server signs by itself, and has no client before the user signs in.
-  if (isRemoteMCP()) return { signIn: "hosted", missing: [] };
+async function clientSignIn(getClient: () => CloudinaryCore): Promise<Pick<UploadRoutes, "signIn" | "missing">> {
   try {
     const { kind, missing } = await signInOf(getClient());
     return { signIn: kind, missing };
@@ -51,18 +51,24 @@ async function signInHere(getClient: () => CloudinaryCore): Promise<Pick<UploadR
 /** Reads what works for one request: the tools the server has now, its sign-in and the client. */
 export async function uploadRoutesOf(context: UploadContext, ctx: RequestContext): Promise<UploadRoutes> {
   const { server, getClient, apps, dynamic } = context;
-  const has = (name: string) => dynamic.has(name) || server.toolInputSchemaJson(name) !== undefined;
-  const { signIn, missing } = await signInHere(getClient);
+  const lists = (name: string) => server.toolInputSchemaJson(name) !== undefined;
+  const has = (name: string) => dynamic.has(name) || lists(name);
+  // A hosted server has no client before the user signs in.
+  const client = await clientSignIn(getClient);
+  const { signIn, missing } = isRemoteMCP() ? { signIn: "hosted" as const, missing: [] } : client;
   const views = clientAppSupport(server, ctx);
   const signed = signIn === "hosted" || signIn === "key";
-  const sign = signed && has(SIGN_UPLOAD_TOOL);
+  // A hosted server signs by itself only in the sign-upload that it lists. One that runs through an executor needs a key and secret.
+  const sign = lists(SIGN_UPLOAD_TOOL) ? signed : client.signIn === "key" && dynamic.has(SIGN_UPLOAD_TOOL);
+  const pickerServed = sign && apps.includes("asset-upload") && has(UPLOAD_FROM_DEVICE_TOOL);
   return {
     signIn,
     missing,
     views,
     upload: (signed || signIn === "oauth") && has(UPLOAD_ASSET_TOOL),
     sign,
-    picker: sign && views !== "no" && apps.includes("asset-upload") && has(UPLOAD_FROM_DEVICE_TOOL),
+    picker: pickerServed && views !== "no",
+    pickerServed,
   };
 }
 

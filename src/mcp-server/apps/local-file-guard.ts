@@ -78,9 +78,9 @@ export function attachUploadRoutes(context: UploadContext): void {
     const called = calledTool(request.params, context);
     if (called?.name === SIGN_UPLOAD_TOOL) {
       const result = await next(request, ctx);
-      return isError(result) && textOf(result) === SIGN_UNAVAILABLE_TEXT
-        ? refusal(`${SIGN_UNAVAILABLE_TEXT} ${localFileText(await uploadRoutesOf(context, ctx))}`)
-        : result;
+      if (!isError(result) || textOf(result) !== SIGN_UNAVAILABLE_TEXT) return result;
+      const routes = await uploadRoutesOf(context, ctx);
+      return refusal(`${SIGN_UNAVAILABLE_TEXT} ${localFileText({ ...routes, sign: false, picker: false })}`);
     }
     const file = called?.name === UPLOAD_ASSET_TOOL ? localFileReference(called.args) : undefined;
     if (file === undefined) return next(request, ctx);

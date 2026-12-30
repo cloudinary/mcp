@@ -34,7 +34,8 @@ const SERVERS: { hosted: boolean; signIn: SignIn; noClient?: boolean }[] = [
 function working(layout: Layout, { hosted, signIn }: typeof SERVERS[number], views: Views): Set<Route> {
   const found = new Set<Route>();
   if (!hosted && signIn === "none") return found;
-  const signs = layout.sign && (hosted || signIn === "key");
+  // A hosted deployment replaces the sign-upload that is listed, and not the one behind an executor.
+  const signs = layout.sign && (signIn === "key" || (hosted && !layout.via));
   if (layout.upload) found.add("link");
   if (layout.upload && !hosted && signIn === "key") found.add("path");
   if (signs) found.add("sign");
@@ -45,9 +46,9 @@ function working(layout: Layout, { hosted, signIn }: typeof SERVERS[number], vie
 // The routes a text sends the model to.
 function named(text: string): Set<Route> {
   const advice = text
-    // A warning against the picker is no route, and neither is the name of the described tool.
+    // A warning against the picker is no route, and neither is the name of a tool that says itself where it works.
     .replace(/[^.]*don't call upload-from-device[^.]*\./g, "")
-    .replace(/"name":"[^"]*"/g, "");
+    .replace(/"name":"(?:upload-asset|sign-upload)"/g, "");
   const found = new Set<Route>();
   if (/file:\/\/|local file path/i.test(advice)) found.add("path");
   if (advice.includes(PICKER)) found.add("picker");
@@ -74,7 +75,13 @@ async function uploadTexts(connection: Connection, layout: Layout): Promise<Reco
   }
   if (tools.some((t) => t.name === UPLOAD)) texts["file field"] = fileField(tools.find((t) => t.name === UPLOAD));
   if (layout.describe && tools.some((t) => t.name === layout.describe)) {
-    const action = layout.describe === "cloudinary" ? { action: "describe" } : {};
+    const single = layout.describe === "cloudinary";
+    const action = single ? { action: "describe" } : {};
+    if (layout.via) {
+      texts["search"] = textOf(await connection.call(single ? "cloudinary" : "search-tools", { ...(single ? { action: "search" } : {}), search_terms: ["upload"] }));
+    }
+    const picker = textOf(await connection.call(layout.describe, { ...action, tools: [{ name: PICKER }] }));
+    if (picker !== `Unknown tools: ${PICKER}`) texts["describe the picker"] = picker;
     const described = await connection.call(layout.describe, { ...action, tools: [{ name: UPLOAD }, ...(layout.sign ? [{ name: SIGN }] : [])] });
     texts["describe"] = textOf(described);
     texts["describe one parameter"] = textOf(await connection.call(layout.describe, { ...action, tools: [{ name: UPLOAD, parameters: ["file"] }] }));
@@ -111,6 +118,16 @@ for (const server of SERVERS) {
         }));
 
         if (noClient) continue;
+        if (layout.sign) {
+          test(`${label}: sign-upload works where it is named, and its error names only what works`, () => inEnvironment(options, async () => {
+            const result = await run(await connect(options), layout.via, SIGN, { uploads: [{ public_id: "walnut-chair" }] });
+            expect(result.isError ?? false).toBe(!works.has("sign"));
+            for (const route of works.has("sign") ? [] : named(textOf(result).replace(/^sign-upload needs/, ""))) {
+              expect({ route, works: works.has(route), text: textOf(result) }).toMatchObject({ works: true });
+            }
+          }));
+        }
+
         test(`${label}: the picker's answer names only what works`, () => inEnvironment(options, async () => {
           const result = await run(await connect(options), layout.via && layout.via.replace("destructive", "write"), PICKER, {});
           const text = textOf(result);
@@ -155,4 +172,23 @@ describe("a client that says what it shows on every request", () => {
       });
     });
   }
+});
+
+describe("the instructions", () => {
+  const WARNING = "don't call upload-from-device";
+  const instructionsOf = (options: Options) => inEnvironment(options, async () => (await connect(options)).instructions);
+
+  test("warn a client without views only where the picker may still be listed", async () => {
+    expect(await instructionsOf({ views: "no" })).toContain(WARNING);
+    expect(await instructionsOf({ views: "no", hosted: true, signIn: "oauth" })).toContain(WARNING);
+    for (const options of [{ signIn: "oauth" }, { signIn: "none" }, { path: "/mcp/core,-op_sign-upload" }, { apps: [] }] as Options[]) {
+      expect(await instructionsOf({ ...options, views: "no" })).not.toContain(WARNING);
+    }
+    expect(await instructionsOf({ views: "yes" })).not.toContain(WARNING);
+  });
+
+  test("say that an OAuth sign-in without a cloud name can't upload yet", async () => {
+    const text = await instructionsOf({ signIn: "none", env: { CLOUDINARY_OAUTH2: "test-token" } });
+    expect(text).toContain("This server can't upload yet: it has no cloud name. Tell the user to add it to its settings.");
+  });
 });

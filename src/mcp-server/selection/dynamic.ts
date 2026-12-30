@@ -32,12 +32,14 @@ export type DynamicOptions = {
 
 // Definitions are shared between requests, so a rewrite returns a copy.
 export type Rewrite = {
+  // False for a tool that does not work on this connection: it is neither found nor described.
+  shown: (tool: string) => boolean;
   definition: <D extends { description: string; inputSchema: JsonSchema | null }>(tool: string, definition: D) => D;
   parameter: (tool: string, schema: JsonSchema) => JsonSchema;
 };
 export type RewriteFor = (ctx: Pick<ServerContext, "mcpReq">) => Promise<Rewrite>;
 
-const AS_IS: Rewrite = { definition: (_tool, definition) => definition, parameter: (_tool, schema) => schema };
+const AS_IS: Rewrite = { shown: () => true, definition: (_tool, definition) => definition, parameter: (_tool, schema) => schema };
 
 const SEARCH_TOOL = "search-tools";
 const DESCRIBE_TOOL = "describe-tool";
@@ -256,6 +258,7 @@ function searchTools(
 ): CallToolResult {
   const inlineHits = inlineSchemas === "all" ? Infinity : inlineSchemas ?? 0;
   const found = entries
+    .filter((entry) => rewrite.shown(entry.def.name))
     .map((entry) => ({ entry, score: matchScore(entry, terms) }))
     .filter(({ score }) => terms.length === 0 || score > 0)
     .sort((a, b) => b.score - a.score)
@@ -358,7 +361,7 @@ function describeTools(
   const problems: string[] = [];
   for (const { name, quality, parameters } of mergeRequests(requests, options)) {
     const entry = dynamic.get(name) ?? listed.get(name);
-    if (!entry) {
+    if (!entry || !rewrite.shown(name)) {
       unknownTools.push(name);
       continue;
     }

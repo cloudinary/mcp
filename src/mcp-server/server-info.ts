@@ -68,17 +68,15 @@ export function attachInstructions(
   // Adds what comes before the instructions.
   introduced: (text: string) => string,
 ): void {
-  const { server, dynamic } = uploads;
-  const hasPicker = [viewTools, dynamic].some((tools) => tools.has(UPLOAD_FROM_DEVICE_TOOL));
   for (const method of ["initialize", "server/discover"] as const) {
-    server.server.use(method, async (request, ctx, next) => {
+    uploads.server.server.use(method, async (request, ctx, next) => {
       const result = await next(request, ctx);
       const routes = await uploadRoutesOf(uploads, ctx);
       const uploading = [
         ...(routes.upload ? [REMOTE_SOURCES] : []),
         localFileText(routes),
         // A client that says so only here has a tool list that still shows the picker.
-        ...(method === "initialize" && routes.views === "no" && hasPicker ? [NO_PICKER_WARNING] : []),
+        ...(method === "initialize" && routes.views === "no" && routes.pickerServed ? [NO_PICKER_WARNING] : []),
       ].join(" ");
       return { ...result, instructions: introduced(buildInstructions(routes.views === "no" ? new Set() : viewTools, uploading)) };
     });

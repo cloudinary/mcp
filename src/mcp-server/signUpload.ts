@@ -170,7 +170,7 @@ export type SignIn = {
 export async function signInOf(client: CloudinaryCore): Promise<SignIn> {
   const { apiKey, apiSecret, cloudName, oauth } = await readCredentials(client);
   if (apiKey && apiSecret && cloudName) return { kind: "key", missing: [] };
-  if (oauth) return { kind: "oauth", missing: [] };
+  if (oauth) return cloudName ? { kind: "oauth", missing: [] } : { kind: "none", missing: ["cloud name"] };
   return {
     kind: "none",
     missing: [
