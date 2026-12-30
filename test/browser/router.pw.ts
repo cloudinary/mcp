@@ -1,6 +1,5 @@
 /*
- * The asset apps opened by the router app: their tool ran through a dynamic
- * executor, so the host opens the executor's app and the router shows the right one.
+ * The asset apps opened by the router app: their tool ran through a dynamic executor, so the host opens the executor's app and the router shows the right one.
  */
 import { expect, test, type Page } from "@playwright/test";
 

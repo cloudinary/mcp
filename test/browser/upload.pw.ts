@@ -1,12 +1,5 @@
 /*
  * The asset upload app, driven in a browser inside the local test host.
- * Opened by upload-asset it only shows the assistant's upload: no file picker
- * and no form. Opened by upload-from-device it is a file picker that asks
- * sign-upload for a signature and posts each file straight to the Upload API.
- * Mock data only (host/fixtures.mjs): the tools and the Upload API are
- * answered by mocks that store nothing, and no request leaves the machine.
- * The last group starts the built server over stdio to read its tool list,
- * its texts and its signatures.
  */
 import { createHash } from "node:crypto";
 import { closeSync, ftruncateSync, openSync, rmSync, writeFileSync } from "node:fs";
@@ -46,8 +39,7 @@ const linkArgs = (extra: Record<string, unknown> = {}) => ({
   upload_request: { file: LINK, asset_folder: "spring-catalog", tags: ["chairs"], ...extra },
 });
 
-// Nothing may leave the machine. A test that serves a signed preview routes
-// that one host itself; page routes run before this one.
+// Nothing may leave the machine.
 let leaks: string[] = [];
 test.beforeEach(async ({ context }) => {
   leaks = [];
@@ -60,8 +52,7 @@ test.afterEach(() => {
   expect(leaks, "requests that tried to leave the machine").toEqual([]);
 });
 
-// The host calls upload-asset with these arguments and sends the app the
-// result, as a chat does. Pass result: "none" or "cancel" for the other ends.
+// The host calls upload-asset with these arguments and sends the app the result, as a chat does.
 async function openUpload(page: Page, args: unknown = linkArgs(), params: Record<string, string> = {}) {
   const query = new URLSearchParams({ tool: UPLOAD_TOOL, result: "send", args: JSON.stringify(args), ...params });
   await page.goto("/?" + query.toString());
@@ -383,8 +374,7 @@ test.describe("File picker (opened by upload-from-device)", () => {
     const params = { use_filename: true, filename_override: "walnut-chair.png", display_name: "walnut-chair" };
     expect(await toolCalls(page, SIGN_UPLOAD_TOOL)).toEqual([{ uploads: [params] }]);
 
-    // One POST to https://api.cloudinary.com/v1_1/<cloud>/auto/upload: the file
-    // as a file part, every signed parameter, the API key and the signature.
+    // One POST to https://api.cloudinary.com/v1_1/<cloud>/auto/upload: the file as a file part, every signed parameter, the API key and the signature.
     const requests = await uploadRequests(page);
     expect(requests).toHaveLength(1);
     expect(requests[0]!.host).toBe("api.cloudinary.com");
@@ -423,8 +413,7 @@ test.describe("File picker (opened by upload-from-device)", () => {
     await expect(rows(app).nth(1)).toContainText("Uploaded");
     await expect(app.locator(".details")).toHaveCount(0);
 
-    // One signature and one upload per file, in order, with the assistant's
-    // folder and tags.
+    // One signature and one upload per file, in order, with the assistant's folder and tags.
     const signs = await toolCalls(page, SIGN_UPLOAD_TOOL);
     expect(signs.map((c) => c.uploads[0].filename_override)).toEqual(["walnut-chair.png", "care-notes.txt"]);
     for (const c of signs) {
@@ -485,8 +474,7 @@ test.describe("File picker (opened by upload-from-device)", () => {
 
   test("a file exactly at the cap is not refused by the app", async ({ page }) => {
     const app = await openPicker(page);
-    // Only the size is read before the upload starts, so a stand-in File with
-    // that size is enough; the test stops the upload itself.
+    // Only the size is read before the upload starts, so a stand-in File with that size is enough; the test stops the upload itself.
     await page.route("**/call", (route) => {
       if (route.request().postDataJSON().name !== SIGN_UPLOAD_TOOL) return route.fallback();
       return route.fulfill({ json: { isError: true, content: [{ type: "text", text: "stopped by the test" }] } });
@@ -591,8 +579,7 @@ test.describe("File picker (opened by upload-from-device)", () => {
     await expect.poll(() => failReasons(page)).toEqual(["blocked_host"]);
   });
 
-  // Cloudinary's hosted sign-upload: a bare list in the text, no
-  // structuredContent, and with OAuth sign-in an entry may have no host.
+  // A bare list in the text, and an entry with no host.
   for (const shape of ["hosted", "hosted-empty-host"]) {
     test(`a hosted server's answer with no host (${shape}) uploads to api.cloudinary.com`, async ({ page }) => {
       const app = await openPicker(page, {}, { sign: shape, server: "hosted" });
@@ -673,11 +660,9 @@ test.describe("File picker (opened by upload-from-device)", () => {
       for (const s of [...secrets, ...names]) expect(line.includes(s), `event holds "${s.slice(0, 20)}"`).toBe(false);
     }
 
-    // Every message the app sent the host: none holds a key, a signature or
-    // file data.
+    // Every message the app sent the host: none holds a key, a signature or file data.
     const sent = await page.evaluate(() => window.hostLog);
-    // One chat message when the batch ends, so the assistant can offer a next
-    // step: only the files this view uploaded, as data.
+    // One chat message when the batch ends, so the assistant can offer a next step: only the files this view uploaded, as data.
     const said = sent.filter((m) => m.method === "ui/message");
     expect(said).toHaveLength(1);
     expect(said[0]!.params.content).toEqual([{
@@ -718,9 +703,7 @@ test.describe("The upload-from-device tool on the server", () => {
     await Promise.all(clients.splice(0).map((c) => c.close()));
   });
 
-  // hosted: the variable a hosted deployment sets. Its value is not used here.
-  // serverUrl: false leaves the API host to the server's default (or to
-  // --region); no test here calls the API.
+  // hosted: the variable a hosted deployment sets.
   async function connect(opts: { hosted?: boolean; capabilities?: object; args?: string[]; serverUrl?: boolean } = {}) {
     // Drop the caller's Cloudinary settings so a real account is never used.
     const env: Record<string, string> = {};
@@ -853,8 +836,7 @@ test.describe("The upload-from-device tool on the server", () => {
     const destructive = tools.filter((t) => t.annotations?.destructiveHint === true);
     expect(destructive.map((t) => t.name)).toEqual(expect.arrayContaining(["delete-asset", "asset-rename", "asset-update", "delete-folder", "upload-asset"]));
     for (const t of destructive.filter((d) => d.name !== "sign-upload")) expect(visibility(t), t.name).toEqual(["model"]);
-    // So is every other tool, except the ones an app calls: the tools whose
-    // result an app shows, and the app-only tools.
+    // So is every other tool, except the ones an app calls: the tools whose result an app shows, and the app-only tools.
     const open = tools.filter((t) => visibility(t) === undefined).map((t) => t.name).sort();
     expect(open).toEqual(["get-asset-details", "list-files", "list-images", "list-videos", "search-assets", "sign-upload"]);
     const appOnly = tools.filter((t) => String(visibility(t)) === "app").map((t) => t.name).sort();
@@ -892,9 +874,7 @@ test.describe("The upload-from-device tool on the server", () => {
     expect(urls[1]).toBeNull();
     expect(urls[2]).toBeNull();
 
-    // An extension inside the public ID, or no format at all, gets past that
-    // check. So every signed image is a fixed still format, never f_auto: the
-    // same path under /video/ is one frame at most.
+    // An extension inside the public ID, or no format at all, gets past that check.
     const sneaky = await client.callTool({ name: SIGN_TOOL, arguments: { assets: [
       { ...asset, public_id: "spring-catalog/walnut-chair-spin.mp4", resource_type: "image" },
       { ...asset, resource_type: "image" },
