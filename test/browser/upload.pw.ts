@@ -186,7 +186,7 @@ test.describe("Restricted uploads", () => {
     const signed = `https://res.cloudinary.com/example-shop/image/authenticated/s--TESTSIG1--/c_limit,w_1000,h_1000,f_auto,q_auto/v${UPLOAD_VERSION}/${publicId}.png`;
     await page.route("**/call", async (route) => {
       if (route.request().postDataJSON().name !== SIGN_TOOL) return route.fallback();
-      return route.fulfill({ json: { content: [{ type: "text", text: JSON.stringify({ urls: [signed] }) }] } });
+      return route.fulfill({ json: { content: [{ type: "text", text: '{"signed":1}' }], _meta: { "cloudinary/signedUrls": [signed] } } });
     });
     await page.route("https://res.cloudinary.com/**", (route) => route.fulfill({
       contentType: "image/svg+xml",
@@ -888,7 +888,9 @@ test.describe("The upload-from-device tool on the server", () => {
       { ...asset, resource_type: "image", format: "MP3" },
       { ...asset, resource_type: "video", format: "mp4" },
     ] } });
-    const { urls } = JSON.parse((result.content as { text: string }[])[0]!.text);
+    const urls = result._meta!["cloudinary/signedUrls"] as string[];
+    // The model reads how many were signed, not the links.
+    expect((result.content as { text: string }[]).map((c) => c.text)).toEqual(['{"signed":2}']);
     expect(urls[0]).toMatch(/\/image\/authenticated\/s--[\w-]{8}--\/.+\.png$/);
     expect(urls[1]).toBeNull();
     expect(urls[2]).toBeNull();
@@ -900,7 +902,7 @@ test.describe("The upload-from-device tool on the server", () => {
       { ...asset, resource_type: "image", format: "gif" },
       { ...asset, resource_type: "image", format: "pdf" },
     ] } });
-    const stills: string[] = JSON.parse((sneaky.content as { text: string }[])[0]!.text).urls;
+    const stills: string[] = sneaky._meta!["cloudinary/signedUrls"] as string[];
     expect(stills.map((u) => /,(f_\w+),q_auto\/v/.exec(u)?.[1])).toEqual(["f_jpg", "f_jpg", "f_png", "f_jpg"]);
     expect(stills.join()).not.toContain("f_auto");
     // A video is signed as a single frame (so_auto, f_jpg), never as a video.

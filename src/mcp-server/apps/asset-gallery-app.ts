@@ -1085,7 +1085,6 @@ function thumbFailed(img) {
 
 // ── Signed thumbnails ──
 // A thumbnail URL for an authenticated asset needs a signature, and only the server holds the API secret.
-var SIGN_TOOL = "get-signed-thumbnails";
 var signedThumbs = {};   // thumbKey -> signed URL, or false when it can't be signed
 var _signInFlight = {};
 
@@ -1132,18 +1131,14 @@ function signPendingThumbs() {
         version: p.version, format: p.format, is_audio: isAudioResource(p)
       };
     }) },
-  }, { timeout: TOOL_CALL_TIMEOUT_MS }).then(function(res) {
-    var data = ingestResult(res);
-    return data && Array.isArray(data.urls) ? data.urls : [];
-  }, function(e) {
+  }, { timeout: TOOL_CALL_TIMEOUT_MS }).then(signedUrls, function(e) {
     console.warn(LOG_PREFIX, "signed thumbnails failed:", e && e.message ? e.message : e);
     return [];
   }).then(function(urls) {
     picks.forEach(function(p, k) {
       var key = thumbKey(p);
       delete _signInFlight[key];
-      var u = urls[k];
-      signedThumbs[key] = typeof u === "string" && u.indexOf("https://") === 0 ? u : false;
+      signedThumbs[key] = urls[k] || false;
     });
     applySignedThumbs();
   });

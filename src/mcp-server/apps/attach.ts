@@ -51,10 +51,10 @@ export function isCalledByApp(def: AnyToolDefinition, apps: readonly McpApp[]): 
 }
 
 // Returns a listed tool marked for the model only, unless an app calls it, so a host
-// refuses an app's call to a tool that deletes, changes, publishes or generates.
+// refuses an app's call to a tool that deletes, changes, publishes or generates. Without apps no tool is marked.
 export function withVisibility<D extends AnyToolDefinition>(def: D, apps: readonly McpApp[]): D {
   const meta = metaOf(def);
-  if (isCalledByApp(def, apps)) return def;
+  if (apps.length === 0 || isCalledByApp(def, apps)) return def;
   const kept = shouldForwardToolMeta(meta, enabledAppUriPrefixes(apps)) ? meta : undefined;
   const ui = (kept?.["ui"] ?? {}) as Record<string, unknown>;
   return { ...def, _meta: { ...kept, ui: { ...ui, visibility: ["model"] } } };

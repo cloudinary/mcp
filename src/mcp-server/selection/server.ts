@@ -272,7 +272,10 @@ export function createServerForRequest(
   registerDynamicMode(created.server, entries, created.getClient, {
     level,
     inlineSchemas: resolved.inlineSchemas,
-    calledByApp: (executor) => Object.values(routing.calls).some((how) => how.via === executor),
+    // Without apps no executor is marked.
+    calledByApp: apps.length > 0
+      ? (executor) => Object.values(routing.calls).some((how) => how.via === executor)
+      : undefined,
     appUriOf: (executor) => routing.routers[executor] ? routerUri(executor) : undefined,
     hidden,
     listed,

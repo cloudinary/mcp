@@ -254,6 +254,7 @@ export const PRESETS: Record<string, string[] | string> = {
   claude: "t_default,x_generation",
   chatgpt: "t_core",
   // The tools of each server that preceded this one; a new sub-module joins the preset that has the rest of its module.
+  // upload-from-device is left out of asset-management: that server's released tools do not have it.
   "asset-management":
     "m_assets,-op_upload-from-device/m_collections/m_transformations,x_transformations:named/m_generation:image/m_generation:video/m_settings:usage",
   "environment-config":

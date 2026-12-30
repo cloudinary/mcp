@@ -19,7 +19,7 @@ export type DynamicOptions = {
   // The app resource of an executor, when it can run a tool with an app.
   appUriOf?: (executor: string) => string | undefined;
   // True when an app runs a tool through the executor.
-  calledByApp?: (executor: string) => boolean;
+  calledByApp?: ((executor: string) => boolean) | undefined;
   // Tools the executors run that search and describe leave out.
   hidden?: CatalogEntry[];
   // Tools in the tool list, which describe also covers.

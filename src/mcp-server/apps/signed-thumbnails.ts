@@ -136,10 +136,13 @@ const signArgs = {
   ),
 };
 
+/** Where the links are in the tool result's _meta. */
+export const SIGNED_URLS_META_KEY = "cloudinary/signedUrls";
+
 export const tool$getSignedThumbnails: ToolDefinition<typeof signArgs> = {
   name: SIGNED_THUMBNAILS_TOOL,
   description:
-    "Used by the asset gallery, asset details and asset upload apps only. Returns signed thumbnail or preview URLs for assets of the authenticated delivery type, in the order given, with null for an asset it cannot sign.",
+    "Used by the asset gallery, asset details and asset upload apps only. Hands the app signed thumbnail or preview URLs for assets of the authenticated delivery type, in the order given, with null for an asset it cannot sign.",
   // Same scope as the tools whose results it previews.
   scopes: ["librarian"],
   args: signArgs,
@@ -173,6 +176,10 @@ export const tool$getSignedThumbnails: ToolDefinition<typeof signArgs> = {
     const urls = args.assets.map((a) =>
       signedThumbnailUrl(a, cloudName, apiSecret, variant)
     );
-    return { content: [{ type: "text", text: JSON.stringify({ urls }) }] };
+    // The links are for the app alone: the model could read them in the content.
+    return {
+      content: [{ type: "text", text: JSON.stringify({ signed: urls.filter(Boolean).length }) }],
+      _meta: { [SIGNED_URLS_META_KEY]: urls },
+    };
   },
 };

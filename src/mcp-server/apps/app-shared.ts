@@ -852,6 +852,16 @@ function linksRestricted(r) {
 var LINKS_OFF_REASON = "This asset has restricted access." + (HAS_CONSOLE ? " Open it in the Console." : "");
 var LINKS_OFF_ATTRS = ' aria-disabled="true" aria-describedby="links-off-reason" title="' + LINKS_OFF_REASON + '"';
 
+var SIGN_TOOL = "get-signed-thumbnails";
+
+// The links of a get-signed-thumbnails result, "" for an asset the server did not sign.
+function signedUrls(res) {
+  var urls = res && !res.isError && res._meta && res._meta["cloudinary/signedUrls"];
+  return (Array.isArray(urls) ? urls : []).map(function(u) {
+    return typeof u === "string" && u.indexOf("https://") === 0 ? u : "";
+  });
+}
+
 // True when a preview of the asset needs a signature that only the server can make (the get-signed-thumbnails tool).
 function needsSignedThumb(r) {
   return !!r && r.type === "authenticated" && !!r.public_id && r.resource_type !== "raw";
@@ -1295,7 +1305,6 @@ video.preview-media { background: #000; }
 // ── JS: The asset details view (details app, upload app's result) ─────
 // Needs the other SHARED_JS parts, an app global, a LOG_PREFIX and a #details-toast element.
 export const SHARED_JS_DETAILS_VIEW = /* js */ `
-var SIGN_TOOL = "get-signed-thumbnails";
 var current = null;             // the asset on screen
 
 function icon(svg) { return svg.replace("<svg ", '<svg class="ic" aria-hidden="true" '); }
@@ -1450,9 +1459,7 @@ function signPreview(r) {
       }]
     },
   }, { timeout: TOOL_CALL_TIMEOUT_MS }).then(function(res) {
-    var data = ingestResult(res);
-    var u = data && Array.isArray(data.urls) ? data.urls[0] : null;
-    return typeof u === "string" && u.indexOf("https://") === 0 ? u : "";
+    return signedUrls(res)[0] || "";
   }, function(e) {
     console.warn(LOG_PREFIX, "signed preview failed:", e && e.message ? e.message : e);
     return "";
