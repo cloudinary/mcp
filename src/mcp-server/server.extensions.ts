@@ -9,7 +9,7 @@ import { formatResult } from "./tools.js";
 import { assetsExplicitAsset } from "../funcs/assetsExplicitAsset.js";
 import { ResourceType$zodSchema } from "../models/resourcetype.js";
 import { UploadRequest$zodSchema } from "../models/uploadrequest.js";
-import { resolveCredentials, signUpload } from "./signUpload.js";
+import { resolveCredentials, SIGN_UNAVAILABLE_TEXT, signUpload } from "./signUpload.js";
 import type { McpApp } from "./apps/config.js";
 import { registerAppResources } from "./apps/extensions.js";
 import { tool$uploadFromDevice } from "./apps/upload-from-device.js";
@@ -164,7 +164,7 @@ export function registerMCPExtensions(
       const creds = await resolveCredentials(client);
       if (!creds) {
         return {
-          content: [{ type: "text", text: "sign-upload needs a cloud name, API key and API secret." }],
+          content: [{ type: "text", text: SIGN_UNAVAILABLE_TEXT }],
           isError: true,
         };
       }

@@ -692,6 +692,17 @@ test.describe("File picker (opened by upload-from-device)", () => {
   });
 });
 
+test("a connection that can't upload: the picker says so and offers nothing to press", async ({ page }) => {
+  await page.route("**/call", (route) => {
+    if (route.request().postDataJSON().name !== PICKER_TOOL) return route.fallback();
+    return route.fulfill({ json: { isError: true, content: [{ type: "text", text: "The file picker can't upload on this connection, so nothing was uploaded." }] } });
+  });
+  await page.goto("/?" + new URLSearchParams({ tool: PICKER_TOOL, result: "send" }));
+  const app = page.locator("#app").contentFrame();
+  await expect(app.locator("main")).toHaveText("Files can’t be uploaded here. The assistant can say what to do instead.");
+  await expect(app.locator("button, input")).toHaveCount(0);
+});
+
 test.describe("The upload-from-device tool on the server", () => {
   const serverBin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../bin/mcp-server.js");
   const UI_CAPABILITY = {
@@ -737,7 +748,7 @@ test.describe("The upload-from-device tool on the server", () => {
     const mode = hosted ? "hosted" : "local";
 
     test(`${mode} mode: the tool is listed for the model, with the upload app as its view`, async () => {
-      const client = await connect({ hosted });
+      const client = await connect({ hosted, capabilities: UI_CAPABILITY });
       const { tools } = await client.listTools();
       const tool = tools.find((t) => t.name === PICKER_TOOL);
       expect(tool, "upload-from-device is listed").toBeTruthy();
@@ -749,12 +760,13 @@ test.describe("The upload-from-device tool on the server", () => {
       expect(ui.visibility).toEqual(["model"]);
     });
 
-    test(`${mode} mode: the instructions send a file on the user's device to the tool`, async () => {
-      const client = await connect({ hosted });
+    test(`${mode} mode: the instructions name the tool for a file on the user's device`, async () => {
+      const client = await connect({ hosted, capabilities: UI_CAPABILITY });
       const instructions = client.getInstructions() ?? "";
-      expect(instructions).toContain("For a file on the user's device, always call upload-from-device");
-      expect(instructions).not.toContain("sign-upload");
-      expect(instructions).not.toContain("file:///");
+      expect(instructions).toContain("call upload-from-device, which opens a file picker in the chat");
+      // A local server reads a path by itself; a hosted one can only sign.
+      expect(instructions.includes("file:///")).toBe(!hosted);
+      expect(instructions.includes("sign-upload")).toBe(hosted);
     });
 
     test(`${mode} mode: a client with MCP Apps is told the picker is open and nothing was uploaded`, async () => {
@@ -773,9 +785,8 @@ test.describe("The upload-from-device tool on the server", () => {
     const { isError, content } = await callPicker(client);
     expect(isError).toBe(false);
     expect(content).toHaveLength(1);
-    expect(content[0]!.text).toContain("This client cannot show the file picker");
-    expect(content[0]!.text).toContain("upload-asset");
-    expect(content[0]!.text).toContain("file:///absolute/path");
+    expect(content[0]!.text).toContain("This client can't show the file picker");
+    expect(content[0]!.text).toContain("pass its path to upload-asset: file://");
   });
 
   test("dynamic mode: a picker opened through an executor says that nothing was uploaded", async () => {
@@ -792,9 +803,17 @@ test.describe("The upload-from-device tool on the server", () => {
     const { isError, content } = await callPicker(client);
     expect(isError).toBe(false);
     expect(content).toHaveLength(1);
-    expect(content[0]!.text).toContain("This client cannot show the file picker");
-    expect(content[0]!.text).toContain("public HTTPS URL");
+    expect(content[0]!.text).toContain("This client can't show the file picker");
+    expect(content[0]!.text).toContain("ask the user for a public link");
     expect(content[0]!.text).not.toContain("file://");
+  });
+
+  test("without sign-upload the tool is not listed, and a call to it says that it can't upload", async () => {
+    const client = await connect({ capabilities: UI_CAPABILITY, args: ["--select", "core,-op_sign-upload"] });
+    expect((await client.listTools()).tools.map((t) => t.name)).not.toContain(PICKER_TOOL);
+    const { isError, content } = await callPicker(client);
+    expect(isError).toBe(true);
+    expect(content[0]!.text).toContain("The file picker can't upload on this connection, so nothing was uploaded.");
   });
 
   test("with the upload app turned off the tool is not listed", async () => {

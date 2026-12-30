@@ -17,7 +17,7 @@ import {
 } from "../../esm/mcp-server/apps/archive-download.js";
 
 const creds = { cloudName: "example-shop", apiKey: "test-key", apiSecret: "test-secret" };
-const API = "https://api.cloudinary.com/";
+const API = "https://api.cloudinary.com";
 const NOW = 1767225600;
 const assets = [
   { public_id: "spring-catalog/blue ceramic,mug", resource_type: "image" as const, type: "upload" },

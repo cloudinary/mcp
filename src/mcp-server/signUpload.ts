@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import type { CloudinaryCore } from "../core.js";
 import { apiBaseOf } from "./apiBase.js";
 import { CloudConfig } from "../hooks/cloudConfig.js";
+import { env } from "../lib/env.js";
 import type { Security } from "../models/security.js";
 
 // Never part of the signed parameter set.
@@ -128,19 +129,26 @@ function requestAuth(security: Security | undefined): RequestAuth | undefined {
   return security?.oauth2 ? {} : security?.cloudinaryAuth;
 }
 
-// Returns the credentials to sign with: the request's own, else the environment's.
-// Undefined when they are incomplete; a request's credentials never fall back to the environment.
+// Reads what the client signs in with: the request's own credentials, else the environment's.
+// A request's credentials never fall back to the environment.
+async function readCredentials(client: CloudinaryCore) {
+  const source = client._options.security;
+  const security = typeof source === "function" ? await source() : source;
+  const own = requestAuth(security);
+  const config = own ? undefined : new CloudConfig();
+  return {
+    apiKey: own ? own.api_key || own.apiKey : config?.apiKey,
+    apiSecret: own ? own.api_secret || own.apiSecret : config?.apiSecret,
+    cloudName: client._options.cloud_name || config?.cloudName,
+    oauth: Boolean(security?.oauth2 || (!own && env().CLOUDINARY_OAUTH2)),
+  };
+}
+
+// Returns the credentials to sign with; undefined when they are incomplete.
 export async function resolveCredentials(
   client: CloudinaryCore,
 ): Promise<Credentials | undefined> {
-  const options = client._options;
-  const source = options.security;
-  const own = requestAuth(typeof source === "function" ? await source() : source);
-  const env = own ? undefined : new CloudConfig();
-
-  const apiKey = own ? own.api_key || own.apiKey : env?.apiKey;
-  const apiSecret = own ? own.api_secret || own.apiSecret : env?.apiSecret;
-  const cloudName = options.cloud_name || env?.cloudName;
+  const { apiKey, apiSecret, cloudName } = await readCredentials(client);
   if (!apiKey || !apiSecret || !cloudName) return undefined;
 
   return {
@@ -151,3 +159,27 @@ export async function resolveCredentials(
     baseUrl: apiBaseOf(client),
   };
 }
+
+export type SignIn = {
+  kind: "key" | "oauth" | "none";
+  // What has to be set before the client can sign in.
+  missing: string[];
+};
+
+// Says how the client signs in. An API key and secret come first, as they do for its requests.
+export async function signInOf(client: CloudinaryCore): Promise<SignIn> {
+  const { apiKey, apiSecret, cloudName, oauth } = await readCredentials(client);
+  if (apiKey && apiSecret && cloudName) return { kind: "key", missing: [] };
+  if (oauth) return { kind: "oauth", missing: [] };
+  return {
+    kind: "none",
+    missing: [
+      ...(cloudName ? [] : ["cloud name"]),
+      ...(apiKey ? [] : ["API key"]),
+      ...(apiSecret ? [] : ["API secret"]),
+    ],
+  };
+}
+
+// What sign-upload answers without a key and secret.
+export const SIGN_UNAVAILABLE_TEXT = "sign-upload needs a cloud name, API key and API secret.";

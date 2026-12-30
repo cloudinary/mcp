@@ -7,14 +7,7 @@ import {
   type McpServer,
   type ServerContext,
 } from "@modelcontextprotocol/server";
-import { isRemoteMCP } from "../../hooks/runtimeMode.js";
-import { nameKey, withoutClientPrefix } from "../selection/names.js";
-import {
-  PICKER_OPEN_TEXT,
-  PICKER_UNKNOWN_TEXT_HOSTED,
-  PICKER_UNKNOWN_TEXT_LOCAL,
-  UPLOAD_FROM_DEVICE_TOOL,
-} from "./upload-from-device.js";
+import { matchTool } from "../selection/names.js";
 import { MCP_APP_MIME_TYPE } from "./uri.js";
 
 // The key a client uses in `capabilities.extensions` to declare MCP Apps.
@@ -56,12 +49,6 @@ export function withAppShownHint<R extends object>(result: R): R {
   return { ...result, content: [...content, { type: "text", text: APP_SHOWN_HINT }] };
 }
 
-// Replaces the text of upload-from-device.
-export function withPickerText<R extends object>(result: R, text: string): R {
-  if ((result as { isError?: unknown }).isError === true) return result;
-  return { ...result, content: [{ type: "text", text }] };
-}
-
 // The tool whose app a call opens: the tool itself, or the one that a dynamic executor runs, named in any style as the router app reads it (router.ts).
 export function appToolOf(
   params: unknown,
@@ -75,8 +62,7 @@ export function appToolOf(
   const routed = Object.hasOwn(routers, name) ? routers[name]! : undefined;
   if (!routed || typeof args?.name !== "string") return undefined;
   if (args.action !== undefined && args.action !== "execute") return undefined;
-  const given = [args.name, withoutClientPrefix(args.name)].map(nameKey);
-  return Object.keys(routed).find((tool) => routed[tool] !== "mcp-config" && given.includes(nameKey(tool)));
+  return matchTool(args.name, Object.keys(routed).filter((tool) => routed[tool] !== "mcp-config"));
 }
 
 export function attachAppShownHint(
@@ -88,19 +74,8 @@ export function attachAppShownHint(
   server.server.use("tools/call", async (request, ctx, next) => {
     const result = await next(request, ctx);
     const name = appToolOf(request.params, appTools, routers);
-    if (name === undefined) return result;
-    const support = clientAppSupport(server, ctx);
-    if (name === UPLOAD_FROM_DEVICE_TOOL) {
-      if (support === "yes") return withPickerText(result, PICKER_OPEN_TEXT);
-      if (support === "unknown") {
-        return withPickerText(
-          result,
-          isRemoteMCP() ? PICKER_UNKNOWN_TEXT_HOSTED : PICKER_UNKNOWN_TEXT_LOCAL,
-        );
-      }
-      // "no": the tool's own text for a client that cannot show the picker.
-      return result;
-    }
-    return support === "yes" ? withAppShownHint(result) : result;
+    // The picker says by itself what is open.
+    if (name === undefined || name === "upload-from-device") return result;
+    return clientAppSupport(server, ctx) === "yes" ? withAppShownHint(result) : result;
   });
 }

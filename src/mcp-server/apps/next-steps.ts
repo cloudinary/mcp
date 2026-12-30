@@ -3,6 +3,8 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";
+import { clientAppSupport } from "./ui-hint.js";
+import { afterFirstParagraph } from "./upload-routes.js";
 
 const FOLLOW_THE_USER =
   "Fit the offer to what this user has been doing in the conversation and what you know about how they work";
@@ -89,14 +91,6 @@ const REPLY_GUIDANCE: ReadonlyMap<string, Guidance> = new Map<string, Guidance>(
   )],
 ]);
 
-// After the first paragraph, not at the end: a client may cut a long description short, and the one of search-assets is long.
-function withGuidance(description: string, guidance: string): string {
-  const end = description.indexOf("\n\n");
-  return end < 0
-    ? `${description.trimEnd()}\n\n${guidance}`
-    : `${description.slice(0, end)}\n\n${guidance}${description.slice(end)}`;
-}
-
 /** Adds the guidance to the descriptions that tools/list returns. */
 export function attachReplyGuidance(
   server: McpServer,
@@ -107,6 +101,7 @@ export function attachReplyGuidance(
     const result = await next(request, ctx);
     const tools = (result as { tools?: unknown }).tools;
     if (!Array.isArray(tools)) return result;
+    const noViews = clientAppSupport(server, ctx) === "no";
     return {
       ...result,
       tools: tools.map((tool: { name: string; description?: string }) => {
@@ -114,8 +109,8 @@ export function attachReplyGuidance(
         if (!found || shortened.has(tool.name)) return tool;
         const guidance = typeof found === "string"
           ? found
-          : viewTools.has(tool.name) ? found.view : found.plain;
-        return { ...tool, description: withGuidance(tool.description ?? "", guidance) };
+          : viewTools.has(tool.name) && !noViews ? found.view : found.plain;
+        return { ...tool, description: afterFirstParagraph(tool.description ?? "", guidance) };
       }),
     };
   });

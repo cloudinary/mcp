@@ -13,20 +13,22 @@ import { APP_ONLY_META, attachAppOnlyGuard } from "./app-only-guard.js";
 import { ARCHIVE_DOWNLOAD_TOOL, tool$getArchiveDownload } from "./archive-download.js";
 import { enabledAppUriPrefixes, type McpApp } from "./config.js";
 import { APP_OF_TOOL } from "./extensions.js";
-import { attachLocalFileGuard } from "./local-file-guard.js";
+import { attachUploadRoutes } from "./local-file-guard.js";
 import { attachReplyGuidance } from "./next-steps.js";
+import { attachPicker } from "./picker.js";
 import type { AppRouting } from "./router.js";
 import { SIGNED_THUMBNAILS_TOOL, tool$getSignedThumbnails } from "./signed-thumbnails.js";
 import { shouldForwardToolMeta, withCloudName, withViewId } from "./tool-hooks.js";
 import { attachAppShownHint } from "./ui-hint.js";
 import { SIGN_UPLOAD_TOOL, UPLOAD_FROM_DEVICE_TOOL } from "./upload-from-device.js";
+import type { UploadContext } from "./upload-routes.js";
 
 type Meta = Record<string, unknown> | undefined;
 const metaOf = (def: object): Meta => (def as { _meta?: Meta })._meta;
 
-// Removes the file picker's tool from the names when its app is off: it does nothing without it.
-export function withoutPicker(names: string[], apps: readonly McpApp[]): string[] {
-  return apps.includes("asset-upload") ? names : names.filter((name) => name !== UPLOAD_FROM_DEVICE_TOOL);
+// Removes the file picker's tool from the names.
+export function withoutPicker(names: string[]): string[] {
+  return names.filter((name) => name !== UPLOAD_FROM_DEVICE_TOOL);
 }
 
 // Returns the tool with what its app needs next to the result.
@@ -86,13 +88,15 @@ export type ServedApps = {
   shortened: string[];
   // Set on a connection with dynamic tools.
   routing?: AppRouting | undefined;
+  // How local files are uploaded on the connection.
+  uploads: UploadContext;
 };
 
 // Adds the apps' own tools, and what the model is told about the apps.
 export function attachApps(
   server: McpServer,
   getClient: () => CloudinaryCore,
-  { apps, named, dynamic, shortened, routing }: ServedApps,
+  { apps, named, dynamic, shortened, routing, uploads }: ServedApps,
 ): void {
   const served = new Set([...named, ...dynamic]);
   const opens = (app: McpApp) =>
@@ -115,7 +119,8 @@ export function attachApps(
   const viewTools = new Set(viewToolsOf(named, apps));
   attachAppShownHint(server, viewTools, routing?.routers);
   attachReplyGuidance(server, viewTools, new Set(shortened));
-  if (viewTools.has(UPLOAD_FROM_DEVICE_TOOL)) attachLocalFileGuard(server);
+  attachPicker(uploads);
+  attachUploadRoutes(uploads);
 }
 
 // The listed asset tools whose result opens in an app.

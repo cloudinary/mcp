@@ -314,7 +314,9 @@ test("local mode with an API key: no cloud name next to the result, and the HTML
     expect(result.isError === true).toBe(false);
     expect(Object.keys(result._meta ?? {})).toEqual(["viewUUID"]);
     const html = (await client.readResource({ uri: "ui://cloudinary/asset-gallery/list-images.html" })).contents[0] as { text: string };
-    expect(html.text).toContain('"cloudName":"demo-local"');
+    expect(html.text).toContain('window.__MCP_CLOUD_NAME__="demo-local"');
+    // This API is not the production one, so the page sends no events.
+    expect(html.text).toContain('window.__MCP_TELEMETRY__={"enabled":false}');
   } finally {
     await new Promise((resolve) => localApi.close(resolve));
   }

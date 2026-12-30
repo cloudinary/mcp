@@ -753,6 +753,14 @@ function allSettled() {
   }
 }
 
+// The server said that this connection can't upload: every file would fail.
+var _pickerOff = false;
+function pickerOff() {
+  _pickerOff = true;
+  screen = "stopped";
+  show('<main class="upload" aria-label="Upload to Cloudinary"><p class="quiet" role="status">Files can\\u2019t be uploaded here. The assistant can say what to do instead.</p></main>');
+}
+
 function itemById(id) {
   return items.filter(function(i) { return String(i.id) === String(id); })[0] || null;
 }
@@ -847,7 +855,11 @@ app.ontoolcancelled = function() {
 };
 
 app.ontoolresult = function(result) {
-  if (pickerMode) { resolveCloudName(result, null); return; }
+  if (pickerMode) {
+    if (result && result.isError) { pickerOff(); return; }
+    resolveCloudName(result, null);
+    return;
+  }
   var data = ingestResult(result);
   resolveCloudName(result, data);
   handleResult(data);
@@ -858,7 +870,7 @@ app.connect(undefined, { timeout: INIT_TIMEOUT_MS }).then(function() {
   // The host sends its theme and style variables in the ui/initialize result; apply them the same way as a later change.
   onHostContext(app.getHostContext() || {});
   setupResize(app, MIN_HEIGHT, contentHeight);
-  if (pickerMode) renderPick();
+  if (pickerMode && !_pickerOff) renderPick();
 }).catch(function(err) {
   showError("Connection Failed", err && err.message ? err.message : String(err));
 });
