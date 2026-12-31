@@ -5,6 +5,7 @@
 import { attachApps, isCalledByApp, viewToolsOf, withAppResult, withoutPicker, withVisibility } from "../apps/attach.js";
 import { APP_OF_TOOL } from "../apps/extensions.js";
 import { type AppRouting, routerUri, setAppRouting } from "../apps/router.js";
+import { rememberClientShowsApps } from "../apps/ui-hint.js";
 import { SIGN_UPLOAD_TOOL, UPLOAD_FROM_DEVICE_TOOL } from "../apps/upload-from-device.js";
 import { type UploadContext, uploadDefinition, uploadParameter, uploadRoutesOf } from "../apps/upload-routes.js";
 import type {
@@ -226,8 +227,13 @@ export function createServerForRequest(
     : [dynamicInstructions(level, named.length > 0), ...(shortList ? [shortListInstructions(level)] : [])];
   const introduced = (text: string) => [...introduction, text].join("\n\n");
   const viewTools = new Set(viewToolsOf(named, apps));
+  const create = () => {
+    const made = createServer({ ...selected, instructions: introduced(instructions) });
+    rememberClientShowsApps(made.server, deps.clientShowsApps);
+    return made;
+  };
   if (mode === "named") {
-    const created = createServer({ ...selected, instructions: introduced(instructions) });
+    const created = create();
     const uploads = uploadsOf(created), rewriteFor = rewriteOf(uploads);
     registerDescribe(created.server, rewriteFor);
     if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
@@ -240,7 +246,7 @@ export function createServerForRequest(
     return created;
   }
 
-  const created = createServer({ ...selected, instructions: introduced(instructions) });
+  const created = create();
   const uploads = uploadsOf(created), rewriteFor = rewriteOf(uploads);
   const entries = entriesOf(dynamic)
     .map((e) => ({ ...e, def: withFormat(withMcpConfig(withAppResult(e.def, apps), config), format) }));

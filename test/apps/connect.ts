@@ -30,6 +30,8 @@ export type Options = {
   signIn?: SignIn;
   views?: Views;
   apps?: McpApp[];
+  // What a deployment that builds a server for each request remembers of the client.
+  clientShowsApps?: boolean;
   // Applied when a tool is registered, not by the selection.
   filter?: MCPToolAnnotationFilter;
   // Leaves the server without a client, as when tools are listed before sign-in.
@@ -75,7 +77,7 @@ const SECURITY = {
 } as const;
 
 export function serverOf(options: Options): McpServer {
-  const { path = "/mcp/core", hosted, signIn = "key", apps = [...MCP_APPS], filter, noClient, serverURL, region, api = refuse } = options;
+  const { path = "/mcp/core", hosted, signIn = "key", apps = [...MCP_APPS], clientShowsApps, filter, noClient, serverURL, region, api = refuse } = options;
   const logger = createConsoleLogger("error");
   const getSDK = () => noClient ? null as unknown as CloudinaryCore : new CloudinaryCore({
     ...(signIn === "none" ? {} : { security: SECURITY[signIn], cloud_name: "demo" }),
@@ -86,6 +88,7 @@ export function serverOf(options: Options): McpServer {
   const { server } = createServerForRequest(new Request(`http://localhost${path}`), {
     logger,
     mcpApps: apps,
+    clientShowsApps,
     getSDK,
     annotationFilter: filter,
   }, createPolicy());

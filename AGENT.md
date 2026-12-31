@@ -100,7 +100,7 @@ request ─▶ Selection.fromRequest ─▶ resolve(catalog) ─▶ Policy.apply
 1. `Selection.fromRequest` reads the path after `/mcp`, then `?select=`, then the plain query parameters, as one list of components. Headers are parsed into a second list.
 2. `resolve` unions the URL components (the default preset if none selects tools) and intersects the result with the header components. With nothing in the URL, a header that selects tools is the selection.
 3. `Policy.apply` removes tools outside the operator's limit and filters, drops flags the limit does not name, and throws `mode_not_available` for a forbidden mode that the request asked for. A dynamic part that comes from a preset is adapted to the limit instead.
-4. `createServerForRequest` registers `named` tools normally and `dynamic` tools through `registerDynamicMode`. Both go through `withFormat`.
+4. `createServerForRequest` registers `named` tools normally and `dynamic` tools through `registerDynamicMode`. Both go through `withFormat`. A caller that builds a server for each request can pass `clientShowsApps`, as most clients say whether they show MCP Apps only in `initialize`.
 
 With no request (stdio, SSE) the base is every tool, so only the policy narrows it.
 

@@ -20,6 +20,13 @@ export const APP_SHOWN_HINT =
 
 export type AppSupport = "yes" | "no" | "unknown";
 
+// What the caller remembers of a client, for a server that serves one request and never sees `initialize`.
+const rememberedClients = new WeakMap<McpServer, boolean>();
+
+export function rememberClientShowsApps(server: McpServer, shows: boolean | undefined): void {
+  if (shows !== undefined) rememberedClients.set(server, shows);
+}
+
 /** Whether the client shows apps; "unknown" when the request does not say. */
 export function clientAppSupport(
   server: McpServer,
@@ -28,7 +35,10 @@ export function clientAppSupport(
   const envelope = ctx.mcpReq.envelope as Record<string, unknown> | undefined;
   const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY]
     ?? server.server.getClientCapabilities();
-  if (typeof capabilities !== "object" || capabilities === null) return "unknown";
+  if (typeof capabilities !== "object" || capabilities === null) {
+    const shows = rememberedClients.get(server);
+    return shows === undefined ? "unknown" : shows ? "yes" : "no";
+  }
   return clientShowsApps(capabilities) ? "yes" : "no";
 }
 
