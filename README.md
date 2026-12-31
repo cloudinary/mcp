@@ -270,7 +270,7 @@ How a file on your device is uploaded depends on the server:
 
 The server lists the picker only where it can open and upload: with the `asset-upload` app on, with `sign-upload` among the selected tools, on a hosted server or one with an API key and secret, and not to a client that says it doesn't show MCP Apps. On a hosted server without an API key, `sign-upload` has to be a listed tool, not one of the dynamic tools. Where `upload-asset` can't read a path, it refuses it before sending anything and names the ways that work.
 
-Several selected assets download from the gallery as one ZIP. This needs an API key and secret; with OAuth, download the files one at a time. A selection too large for a download link is stored in your account for a few minutes as an `authenticated` ZIP, which opens only through a signed link, and then deleted. If the server stops before that, the ZIP stays in your account.
+Several selected assets download from the gallery as one ZIP. This needs an API key and secret, or a hosted server that signs the download link. Otherwise, download the files one at a time. A selection too large for a download link is stored in your account for a few minutes as an `authenticated` ZIP, which opens only through a signed link, and then deleted. If the server stops before that, the ZIP stays in your account.
 
 #### Usage analytics
 
