@@ -810,8 +810,8 @@ test.describe("Download several assets", () => {
     const calls = await archiveCalls(page);
     expect(calls.map((c) => c.params.arguments)).toEqual([{
       assets: [
-        { public_id: "spring-catalog/blue-ceramic-mug", resource_type: "image", type: "upload" },
-        { public_id: "spring-catalog/walnut-chair-spin", resource_type: "video", type: "upload" },
+        { public_id: "spring-catalog/blue-ceramic-mug", resource_type: "image", type: "upload", asset_id: "000000000000000000000000000a5500" },
+        { public_id: "spring-catalog/walnut-chair-spin", resource_type: "video", type: "upload", asset_id: "000000000000000000000000000a5503" },
       ],
     }]);
     // The old flow: nothing is stored through generate-archive any more.
