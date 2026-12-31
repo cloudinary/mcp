@@ -354,6 +354,6 @@ describe("mode from the environment", () => {
     delete process.env[ENV];
     const r = resolve({});
     expect(r.level).toBe(2);
-    expect(r.named.length).toBe(41);
+    expect(r.named.length).toBe(42);
   });
 });

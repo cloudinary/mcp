@@ -1,3 +1,4 @@
+import { CloudinaryCore } from "../../src/core.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { registerAppResources } from "../../src/mcp-server/apps/extensions.ts";
@@ -89,7 +90,7 @@ describe("configuration of a request", () => {
     delete process.env[ORIGIN];
     const req = new Request("http://localhost:2718/mcp/all");
     const config = mcpConfigOf(req, resolveSelection(req, createPolicy({}, { limit: "core/op_configure-mcp" })));
-    expect(config.listed).toHaveLength(42);
+    expect(config.listed).toHaveLength(43);
   });
 });
 
@@ -149,7 +150,7 @@ describe("app", () => {
     registerAppResources(register, new Set(["mcp-config"]));
     expect(templates.map((t) => t.name)).toEqual(["Cloudinary Apps", "MCP Configuration"]);
     const uri = new URL("ui://cloudinary/mcp-config/configure-mcp.html");
-    return templates[1]!.read(undefined, uri, { tool: CONFIGURE_TOOL }, {});
+    return templates[1]!.read(new CloudinaryCore({ cloud_name: "demo" }), uri, { tool: CONFIGURE_TOOL }, {});
   }
 
   test("the tool points at the app", () => {

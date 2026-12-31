@@ -4,7 +4,9 @@
 
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import * as z from "zod";
+import type { MCPServerContext } from "../shared.js";
 import { type AnyToolDefinition, type CatalogEntry, ToolCatalog } from "./catalog.js";
+import type { Rewrite, RewriteFor } from "./dynamic.js";
 import { inputSchemaOf } from "./parameters.js";
 import { outputSchemaOf } from "./output.js";
 import { definitionOf } from "./quality.js";
@@ -29,16 +31,18 @@ export const DESCRIBE_MCP_ANNOTATIONS = {
 };
 
 // The definition of a tool of the catalog, whether or not the connection serves it.
-export function describeMcpTool(name: string): CallToolResult {
+export function describeMcpTool(name: string, rewrite?: Rewrite): CallToolResult {
   const entry = ToolCatalog.load().get(name);
   if (!entry) {
     return { content: [{ type: "text", text: `Unknown tool: ${name}.` }], isError: true };
   }
+  const full = { description: definitionOf(entry, FULL).description, inputSchema: inputSchemaOf(entry) };
+  const { description, inputSchema } = rewrite?.definition(entry.def.name, full) ?? full;
   const definition = {
     name: entry.def.name,
-    description: definitionOf(entry, FULL).description,
+    description,
     annotations: entry.def.annotations ?? {},
-    inputSchema: inputSchemaOf(entry) ?? { type: "object", properties: {} },
+    inputSchema: inputSchema ?? { type: "object", properties: {} },
     ...(outputSchemaOf(entry.def.name) ? { outputSchema: outputSchemaOf(entry.def.name) } : {}),
   };
   return {
@@ -48,13 +52,14 @@ export function describeMcpTool(name: string): CallToolResult {
 }
 
 // The tool as a catalog entry, for the dynamic executors.
-export function describeMcpEntry(): CatalogEntry {
+export function describeMcpEntry(rewriteFor: RewriteFor): CatalogEntry {
   const def = {
     name: DESCRIBE_MCP_TOOL,
     description: DESCRIBE_MCP_DESCRIPTION,
     args: describeMcpInput,
     annotations: DESCRIBE_MCP_ANNOTATIONS,
-    tool: async (_client: unknown, args: { tool: string }) => describeMcpTool(args.tool),
+    tool: async (_client: unknown, args: { tool: string }, ctx: MCPServerContext) =>
+      describeMcpTool(args.tool, await rewriteFor(ctx)),
   } as unknown as AnyToolDefinition;
   return { def, modules: [], subModules: [], tier: "read" };
 }

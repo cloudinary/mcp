@@ -9,9 +9,10 @@ import { formatResult } from "./tools.js";
 import { assetsExplicitAsset } from "../funcs/assetsExplicitAsset.js";
 import { ResourceType$zodSchema } from "../models/resourcetype.js";
 import { UploadRequest$zodSchema } from "../models/uploadrequest.js";
-import { resolveCredentials, signUpload } from "./signUpload.js";
+import { resolveCredentials, SIGN_UNAVAILABLE_TEXT, signUpload } from "./signUpload.js";
 import type { McpApp } from "./apps/config.js";
 import { registerAppResources } from "./apps/extensions.js";
+import { tool$uploadFromDevice } from "./apps/upload-from-device.js";
 import { appUri } from "./apps/uri.js";
 import { CONFIGURE_TOOL } from "./selection/configure.js";
 import { attachSkills, loadBundledSkills } from "./skills.js";
@@ -147,7 +148,7 @@ export function registerMCPExtensions(
   // Sign upload parameters so the caller can POST a file to the Upload API
   register.tool({
     name: "sign-upload",
-    description: "Use this tool when the user wants to upload a file to Cloudinary directly from their own machine or environment. It signs Upload API parameters so the caller can POST files straight to the Cloudinary Upload API, without the API secret.\n\nNOT suitable for large files (>100 MB) or bulk uploads: use the Cloudinary CLI (`cld uploader upload`) or an SDK instead.\n\nReturns one credential object per input entry:\n  upload_params: form fields to send verbatim (includes timestamp)\n  api_key: Cloudinary API key\n  signature: signature over upload_params; invalid if any field changes\n  host: Upload API hostname\n  cloud_name: Cloudinary cloud name\n\nSend only signable params (public_id, folder, tags, context, metadata, eager, transformation, ...). file, resource_type, api_key, signature and timestamp are ignored.\n\nTo upload, POST multipart/form-data to https://<host>/v1_1/<cloud_name>/<resource_type>/upload with the file, api_key, signature and EVERY key from upload_params as its own form field. resource_type (image/video/raw/auto) is part of the URL. The signature is valid for one hour.\n\nExample:\n  curl https://<host>/v1_1/<cloud_name>/image/upload \\\n    -F 'file=@\"/path/to/photo.jpg\"' \\\n    -F 'api_key=<api_key>' -F 'signature=<signature>' \\\n    -F 'timestamp=<upload_params.timestamp>' \\\n    -F 'public_id=<upload_params.public_id>'   # one -F per upload_params key\n\nQuote the path as shown: single quotes around the -F value, double quotes around the path.",
+    description: "Signs Upload API parameters, so the caller can POST files straight to the Cloudinary Upload API without the API secret.\n\nNOT suitable for large files (>100 MB) or bulk uploads: use the Cloudinary CLI (`cld uploader upload`) or an SDK instead.\n\nReturns one credential object per input entry:\n  upload_params: form fields to send verbatim (includes timestamp)\n  api_key: Cloudinary API key\n  signature: signature over upload_params; invalid if any field changes\n  base_url: address of the API to upload to\n  cloud_name: Cloudinary cloud name\n\nSend only signable params (public_id, folder, tags, context, metadata, eager, transformation, ...). file, resource_type, api_key, signature and timestamp are ignored.\n\nTo upload, POST multipart/form-data to <base_url>/v1_1/<cloud_name>/<resource_type>/upload with the file, api_key, signature and EVERY key from upload_params as its own form field. resource_type (image/video/raw/auto) is part of the URL. The signature is valid for one hour.\n\nExample:\n  curl <base_url>/v1_1/<cloud_name>/image/upload \\\n    -F 'file=@\"/path/to/photo.jpg\"' \\\n    -F 'api_key=<api_key>' -F 'signature=<signature>' \\\n    -F 'timestamp=<upload_params.timestamp>' \\\n    -F 'public_id=<upload_params.public_id>'   # one -F per upload_params key\n\nQuote the path as shown: single quotes around the -F value, double quotes around the path.",
     scopes: ["librarian", "builder"],
     args: {
       uploads: z.array(SignableUploadParams).min(1).describe("One or more sets of Upload API parameters to sign. Returns one signed credential object per entry, in the same order."),
@@ -163,7 +164,7 @@ export function registerMCPExtensions(
       const creds = await resolveCredentials(client);
       if (!creds) {
         return {
-          content: [{ type: "text", text: "sign-upload needs a cloud name, API key and API secret." }],
+          content: [{ type: "text", text: SIGN_UNAVAILABLE_TEXT }],
           isError: true,
         };
       }
@@ -171,6 +172,9 @@ export function registerMCPExtensions(
       return { content: [{ type: "text", text: JSON.stringify(signed, null, 2) }] };
     },
   });
+
+  // Opens the upload app as a file picker; the selection server leaves it out when the app is off.
+  register.tool(tool$uploadFromDevice);
 
   // The tool's app, spread in so it compiles against the generated tool type.
   const configureApp = {

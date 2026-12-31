@@ -40,7 +40,7 @@ const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003
 // Makes the call map available to an app's page.
 export function injectAppCalls(html: string, routing: AppRouting | undefined): string {
   if (!routing) return html;
-  return html.replace("</head>", `<script>window.__MCP_CALLS__=${inScript(routing.calls)};</script></head>`);
+  return html.replace("</head>", () => `<script>window.__MCP_CALLS__=${inScript(routing.calls)};</script></head>`);
 }
 
 const ROUTER_JS = /* js */ `
@@ -69,12 +69,13 @@ const ROUTER_JS = /* js */ `
       messages: [{ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: Object.assign({}, input, { arguments: call.arguments }) }],
     };
     // Keeps what the host sends until the app listens.
-    var keep = "<script>addEventListener('message',function(e){var r=window.__MCP_ROUTED__;if(r&&r.messages&&e.data&&e.data.jsonrpc==='2.0')r.messages.push(e.data);});</" + "script>";
+    var keep = "<script>addEventListener('message',function(e){var r=window.__MCP_ROUTED__;if(e.source===window.parent&&r&&r.messages&&e.data&&e.data.jsonrpc==='2.0')r.messages.push(e.data);});</" + "script>";
     document.open();
     document.write(PAGES[app].replace("<head>", "<head>" + keep));
     document.close();
   };
   window.addEventListener("message", function(e) {
+    if (e.source !== window.parent) return;
     var m = e.data;
     if (!m || m.jsonrpc !== "2.0") return;
     if (m.id === 1 && !init) {
@@ -86,7 +87,7 @@ const ROUTER_JS = /* js */ `
       if (call) open(call, m.params);
     }
   });
-  post({ jsonrpc: "2.0", id: id, method: "ui/initialize", params: { protocolVersion: "2026-01-26", appInfo: { name: "Cloudinary", version: "1.0.0" }, appCapabilities: {} } });
+  post({ jsonrpc: "2.0", id: id, method: "ui/initialize", params: { protocolVersion: "2026-01-26", appInfo: { name: "Cloudinary", version: "1.0.0" }, appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] } } });
 })();
 `;
 

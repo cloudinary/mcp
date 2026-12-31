@@ -16,6 +16,8 @@ import type { AnyToolDefinition } from "./catalog.js";
 // Options of createMCPServer, with the ones added by hand.
 export type ServerDeps = Parameters<typeof createMCPServer>[0] & {
   mcpApps?: McpApp[] | undefined;
+  // Whether the client shows MCP Apps, when the caller knows it and the request does not say.
+  clientShowsApps?: boolean | undefined;
   instructions?: string | undefined;
   wrapTool?: ((def: AnyToolDefinition) => AnyToolDefinition) | undefined;
 };

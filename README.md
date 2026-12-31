@@ -178,6 +178,7 @@ The MCP server supports the following environment variables:
 | `CLOUDINARY_URL` | Complete Cloudinary URL (alternative to individual vars) | No |
 | `CLOUDINARY_COLLECT_HEADERS` | Collect API response headers (see below) | No |
 | `CLOUDINARY_MCP_APPS` | Override MCP Apps default (see [MCP Apps](#mcp-apps)) | No |
+| `CLOUDINARY_MCP_TELEMETRY` | Set to `off` to stop the MCP Apps from sending usage analytics (see [Usage analytics](#usage-analytics)) | No |
 | `CLOUDINARY_MCP_LIMIT` | Limit the tools any connection may select (see [Tool Selection](#tool-selection)) | No |
 | `CLOUDINARY_MCP_FEATURES` | Feature flags turned on for every connection (see [Tool Selection](#tool-selection)) | No |
 | `CLOUDINARY_MCP_SELECT` | Selection served by `start` over stdio, same as `--select` (see [Tool Selection](#tool-selection)) | No |
@@ -254,6 +255,55 @@ CLOUDINARY_MCP_APPS=none npx @cloudinary/mcp start
 ```
 
 Precedence: CLI flag > environment variable > built-in default.
+
+In local mode (API key and secret), the gallery shows a thumbnail, and the asset details screen a larger preview, for an asset of the `authenticated` delivery type through a signed URL. The server builds and signs that URL on your machine, the API secret never reaches the app, and each thumbnail or preview counts as a transformation in your account.
+
+The `upload-from-device` tool opens the upload app as a file picker, for files on your own device (up to 100 MB each). For each file, the app asks the `sign-upload` tool to sign the upload, then sends the file straight from the chat to the Cloudinary Upload API. The file never passes through the MCP server. The app lists the Upload API addresses in its CSP (`connectDomains`), so the host lets it reach them: the three production ones (`https://api.cloudinary.com`, `api-eu` and `api-ap`) and the one set with `--server-url`.
+
+How a file on your device is uploaded depends on the server:
+
+| Server | You give a path | You give no path |
+|--------|-----------------|------------------|
+| Local, with an API key and secret | `upload-asset` reads the file and uploads it | The file picker opens, or the assistant asks for the path |
+| Local, with OAuth | The assistant asks for a public link | The same |
+| Hosted | The file picker opens, or the assistant asks for a public link | The same |
+
+The server lists the picker only where it can open and upload: with the `asset-upload` app on, with `sign-upload` among the selected tools, on a hosted server or one with an API key and secret, and not to a client that says it doesn't show MCP Apps. On a hosted server without an API key, `sign-upload` has to be a listed tool, not one of the dynamic tools. Where `upload-asset` can't read a path, it refuses it before sending anything and names the ways that work.
+
+Several selected assets download from the gallery as one ZIP. This needs an API key and secret, or a hosted server that signs the download link. Otherwise, download the files one at a time. A selection too large for a download link is stored in your account for a few minutes as an `authenticated` ZIP, which opens only through a signed link, and then deleted. If the server stops before that, the ZIP stays in your account.
+
+#### Usage analytics
+
+The asset gallery, asset details and asset upload apps send usage events to Cloudinary (`https://analytics-api.cloudinary.com`), so we can see which actions people use and where the apps fail. The events carry your cloud name, so they show which account they come from. This is on by default.
+
+Each event holds:
+
+- the event type (`rendered`, `action`, `page_loaded`, `pages_restored`, `error`) and, for an action, its name from a fixed list such as `load_more` or `copy_url`; when you open a section of the asset details screen, the section's name (`links`, `analysis` or `versions`)
+- from the upload app: which screen opened (`screen`: the file picker or a result), whether the upload came from the picker (`flow`), the kind of file (`kind`: `image`, `video`, `audio` or `file`), a file size bucket (`size_bucket`: under 1 MB, 1 to 10 MB, above 10 MB, or over the 100 MB cap), how the files were added (`source`: browsed or dropped), whether Cloudinary queued the upload (`queued`), and for a failed upload a reason from a fixed list (`reason`). Never a file name
+- the app name, the tool that opened it, and the server version
+- the host (`claude`, `chatgpt`, `cursor`, `vscode`, `copilot`, `gemini`, `goose`, `mistral` or `other`), the theme and the display mode
+- your cloud name. A local server takes it from its settings. On a hosted server the app gets it from your sign-in or from your assets' delivery URLs, and keeps the last one in its browser storage for a later view that has none
+- a size bucket (`0`, `1-10`, `11-50`, `51+`) and, for an error, a code from a fixed list
+- for a script error that no code of the app caught, the code `unexpected` with three more fields: the error type (`error_type`: `TypeError`, `ReferenceError`, `RangeError`, `SyntaxError` or `other`), the name of the function at the top of the stack when it's a plain function name from the app's code (`error_function`, else empty), and that frame's line and column in the app's page (`error_line`, `error_column`, whole numbers). Never the error's message. A view sends at most one such event per place and three in all
+
+The event's name is the request's path (`mcp_app_gallery_load_more`). A value from the lists above travels in the name of its field: `host_claude=1`, or `count_bucket_11_50=1`.
+
+The apps never put an asset name, public ID, URL, folder, tag, search text, error text, API key, user name or email in an event.
+
+Like any web request, an event also carries the browser type, the country and the IP address, which is stored in an obfuscated form. It carries no cookies.
+
+To turn it off, set either variable before you start the server:
+
+```bash
+CLOUDINARY_MCP_TELEMETRY=off npx @cloudinary/mcp start
+DO_NOT_TRACK=1 npx @cloudinary/mcp start
+```
+
+`CLOUDINARY_MCP_TELEMETRY` also takes `false`, `0`, `no`, `none` and `disabled`; `DO_NOT_TRACK` also takes `true`, `yes` and `on`. On a hosted server only its operator can set them: the people who use it can't turn the events off.
+
+A server that uses another API address than Cloudinary's production ones (`--server-url`) sends no events.
+
+When it is off, the apps send no events and do not ask the host for access to the analytics server. The upload app still asks for access to the Upload API, which its file picker needs.
 
 ### Skills
 
@@ -424,7 +474,7 @@ See the [Tool Selection Guide](TOOL_SELECTION.md) for the full syntax, sub-modul
 
 ## Custom Tools
 
-This MCP server includes four custom tools:
+This MCP server includes these custom tools:
 
 ### `get-tx-reference`
 
@@ -458,15 +508,24 @@ Applies transformations to existing assets using Cloudinary's explicit API.
 Transform asset "sample" with transformations "c_fill,w_500,h_500/e_sepia"
 ```
 
+### `upload-from-device`
+
+Opens a file picker in the chat, so the user can upload files from their own device, such as a computer or a phone. It uploads nothing itself: the view signs each file with `sign-upload` and sends it straight to the Cloudinary Upload API. The server lists it only where it can open and upload (see [MCP Apps](#mcp-apps)).
+
+**Parameters:**
+
+- `asset_folder` - Folder to put the files in (optional)
+- `tags` - Tags to add to the files (optional)
+
 ### `sign-upload`
 
-Signs Upload API parameters with your API key and secret, so a file on the user's machine can be posted straight to the Cloudinary Upload API. Use it together with `upload-asset`, which takes remote URLs and local `file://` paths.
+Signs Upload API parameters with your API key and secret, so a file on the user's machine can be posted straight to the Cloudinary Upload API. Use it where `upload-asset` can't read the file, for example on a hosted server.
 
 **Parameters:**
 
 - `uploads` - One or more sets of Upload API parameters to sign (`public_id`, `folder`, `tags`, `context`, `metadata`, `eager`, ...)
 
-**Returns**, per entry: `upload_params` (the form fields to send as they are, including `timestamp`), `api_key`, `signature`, `host` and `cloud_name`. Post the file with these fields to `https://<host>/v1_1/<cloud_name>/<resource_type>/upload`. A signature is valid for one hour.
+**Returns**, per entry: `upload_params` (the form fields to send as they are, including `timestamp`), `api_key`, `signature`, `host`, `base_url` and `cloud_name`. Post the file with these fields to `<base_url>/v1_1/<cloud_name>/<resource_type>/upload`, or to `https://<host>/v1_1/…` when there is no `base_url`. A signature is valid for one hour.
 
 Requires an API key and secret; it is not available with OAuth authentication.
 
@@ -478,14 +537,14 @@ Listed in `all`, found through search in `default` and `claude`; not in `core` o
 
 ## Shorter Tool Definitions
 
-Tool definitions take up the model's context: about 56,000 tokens for `core`. Add `q_auto` to a [selection](#tool-selection) to shorten them:
+Tool definitions take up the model's context: about 60,000 tokens for `core`. Add `q_auto` to a [selection](#tool-selection) to shorten them:
 
 | URL | The model gets | Tokens, about |
 |-----|----------------|---------------|
-| `/mcp/core` | Complete definitions | 56,000 |
+| `/mcp/core` | Complete definitions | 60,000 |
 | `/mcp/core/q_auto` | Every parameter, with less text. A good first step | 22,000 |
-| `/mcp/core/q_auto:eco` | Mandatory and common parameters, and the names of the others | 11,000 |
-| `/mcp/core/op_upload-asset,q_max/q_auto:eco` | The same, with one tool complete | 19,000 |
+| `/mcp/core/q_auto:eco` | Mandatory and common parameters, and the names of the others | 12,000 |
+| `/mcp/core/op_upload-asset,q_max/q_auto:eco` | The same, with one tool complete | 20,000 |
 
 The tools work the same at every level, and the model can call `describe-tool` for what the list leaves out. Images and videos do not change.
 
@@ -567,6 +626,7 @@ mcp/
 │   │   ├── server-info.ts        # Server title, icons & instructions (manual)
 │   │   ├── server.extensions.ts  # Custom tools & app wiring (manual)
 │   │   ├── signUpload.ts         # Upload signing for sign-upload (manual)
+│   │   ├── apiBase.ts            # The configured API address (manual)
 │   │   ├── skills.ts             # Serves the Cloudinary skills (manual)
 │   │   ├── skills.json           # Skills bundled by the build (manual)
 │   │   ├── selection/            # Tool groups, selection & dynamic mode (manual)
@@ -581,11 +641,18 @@ mcp/
 │   │       ├── app-shared.ts         # Shared app utilities
 │   │       ├── asset-gallery-app.ts  # List results gallery UI
 │   │       ├── asset-details-app.ts  # Single-asset detail UI
-│   │       ├── asset-upload-app.ts   # Upload UI
+│   │       ├── asset-upload-app.ts   # Upload UI and file picker
+│   │       ├── attach.ts             # Connects the apps to a request's selection
+│   │       ├── upload-from-device.ts # Tool that opens the file picker
+│   │       ├── picker.ts             # Where the file picker is listed, and what it answers
+│   │       ├── upload-routes.ts      # How a file on the user's device can be uploaded, and the text that says it
+│   │       ├── local-file-guard.ts   # Refuses a local path where upload-asset can't read it
+│   │       ├── next-steps.ts         # Asks the model to offer a next step
+│   │       ├── telemetry.ts          # Usage analytics settings
 │   │       └── mcp-config-app.ts     # Tool picker for configure-mcp
 │   ├── funcs/              # API function implementations
 │   └── models/             # Type definitions
-├── test/                   # Tests (bun test)
+├── test/                   # Tests (bun test); test/browser: the apps in a browser (Playwright)
 ├── .github/
 │   └── workflows/          # CI/CD workflows
 └── .speakeasy/             # Speakeasy configuration

@@ -15,6 +15,7 @@ const creds = {
   apiSecret: "abcd",
   cloudName: "demo",
   host: "api.cloudinary.com",
+  baseUrl: "https://api.cloudinary.com",
 };
 
 describe("sign-upload signature", () => {
@@ -92,6 +93,7 @@ describe("sign-upload selection", () => {
     expect(resolve("/mcp").tools).toContain("sign-upload");
     expect(resolve("/mcp/m_assets:upload").tools).toEqual([
       "upload-asset",
+      "upload-from-device",
       "sign-upload",
     ].filter((n) => catalog.toolNames.includes(n)).sort((a, b) =>
       catalog.toolNames.indexOf(a) - catalog.toolNames.indexOf(b)
@@ -135,6 +137,7 @@ describe("sign-upload credentials", () => {
         apiSecret: "env-secret",
         cloudName: "env-cloud",
         host: "api-eu.cloudinary.com",
+        baseUrl: "https://api-eu.cloudinary.com",
       });
     }
   });
@@ -150,6 +153,7 @@ describe("sign-upload credentials", () => {
         apiSecret: "req-secret",
         cloudName: "req-cloud",
         host: "api-eu.cloudinary.com",
+        baseUrl: "https://api-eu.cloudinary.com",
       });
     }
   });

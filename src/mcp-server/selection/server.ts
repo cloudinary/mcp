@@ -2,13 +2,17 @@
  * Builds the MCP server for one request from its tool selection.
  */
 
+import { attachApps, isCalledByApp, viewToolsOf, withAppResult, withoutPicker, withVisibility } from "../apps/attach.js";
 import { APP_OF_TOOL } from "../apps/extensions.js";
 import { type AppRouting, routerUri, setAppRouting } from "../apps/router.js";
+import { rememberClientShowsApps } from "../apps/ui-hint.js";
+import { SIGN_UPLOAD_TOOL, UPLOAD_FROM_DEVICE_TOOL } from "../apps/upload-from-device.js";
+import { type UploadContext, uploadDefinition, uploadParameter, uploadRoutesOf } from "../apps/upload-routes.js";
 import type {
   Request as ExpressRequest,
   Response as ExpressResponse,
 } from "express";
-import { instructions } from "../server-info.js";
+import { attachInstructions, instructions } from "../server-info.js";
 import * as z from "zod";
 import { buildAnnotationFilter } from "../tools.js";
 import { type CatalogEntry, ToolCatalog } from "./catalog.js";
@@ -19,6 +23,7 @@ import {
   executorName,
   registerDescribeTool,
   registerDynamicMode,
+  type RewriteFor,
   shortListInstructions,
 } from "./dynamic.js";
 import { CONFIGURE_TOOL, mcpConfigOf, withMcpConfig } from "./configure.js";
@@ -153,7 +158,18 @@ export function createServerForRequest(
   deps: ServerDeps,
   policy: Policy = createPolicy(deps),
 ) {
-  const resolved = resolveSelection(req, policy);
+  const apps = deps.mcpApps ?? [];
+  const selection = resolveSelection(req, policy);
+  // The file picker needs its app, and sign-upload to sign what it uploads. A listed picker is
+  // hidden when the tools are listed (picker.ts), as only then the server knows what it has.
+  const pickerApp = apps.includes("asset-upload");
+  const signs = selection.tools.includes(SIGN_UPLOAD_TOOL);
+  const resolved: ResolvedSelection = {
+    ...selection,
+    tools: pickerApp ? selection.tools : withoutPicker(selection.tools),
+    named: pickerApp ? selection.named : withoutPicker(selection.named),
+    dynamic: pickerApp && signs ? selection.dynamic : withoutPicker(selection.dynamic),
+  };
   const { mode, level, named, dynamic, format, features, quality } = resolved;
   const config = mcpConfigOf(req, resolved);
   const outputSchemas = features.includes(OUTPUT_SCHEMAS_FLAG);
@@ -161,71 +177,93 @@ export function createServerForRequest(
   const entriesOf = (names: string[]) =>
     names.map((name) => catalog.get(name)).filter((e): e is CatalogEntry => e !== undefined);
   const listed = entriesOf(named);
-  const shortList = quality !== undefined && named.some((name) => quality[name]);
+  const shortened = named.filter((name) => quality?.[name]);
+  const shortList = shortened.length > 0;
   // The policy has already applied the server's own tool list and dynamic option.
   const selected: ServerDeps = {
     ...deps,
     allowedTools: named,
     dynamic: false,
     wrapTool: (def) => {
-      const formatted = withFormat(withMcpConfig(def, config), format);
+      const formatted = withFormat(withMcpConfig(withAppResult(withVisibility(def, apps), apps), config), format);
       return outputSchemas
         ? withStructuredContent(formatted, format, deps.logger)
         : formatted;
     },
   };
   // The configuration app reads tool definitions through an app-only tool.
-  const configApp = (deps.mcpApps ?? []).includes("mcp-config");
+  const configApp = apps.includes("mcp-config");
   const describeListed = configApp && named.includes(CONFIGURE_TOOL);
   const describeHidden = configApp && !describeListed && dynamic.includes(CONFIGURE_TOOL);
-  const registerDescribe = (server: ReturnType<typeof createServer>["server"]) => {
+  // What the connection's uploads depend on, read again for every request.
+  const uploadsOf = ({ server, getClient }: ReturnType<typeof createServer>): UploadContext => ({
+    server,
+    getClient,
+    apps,
+    dynamic: new Set(dynamic),
+    executors: new Set(mode === "named" ? [] : entriesOf(dynamic).map((e) => executorName(level, e.tier))),
+  });
+  // Every definition a request is shown says how it can upload a local file.
+  const rewriteOf = (uploads: UploadContext): RewriteFor => async (ctx) => {
+    const routes = await uploadRoutesOf(uploads, ctx);
+    return {
+      shown: (tool) => tool !== UPLOAD_FROM_DEVICE_TOOL || routes.picker,
+      definition: (tool, definition) => uploadDefinition(tool, definition, routes),
+      parameter: (_tool, schema) => uploadParameter(schema, routes),
+    };
+  };
+  const registerDescribe = (server: ReturnType<typeof createServer>["server"], rewriteFor: RewriteFor) => {
     if (!describeListed) return;
     server.registerTool(DESCRIBE_MCP_TOOL, {
       description: DESCRIBE_MCP_DESCRIPTION,
       inputSchema: z.object(describeMcpInput),
       annotations: DESCRIBE_MCP_ANNOTATIONS,
       _meta: DESCRIBE_MCP_META,
-    }, async (args) => describeMcpTool(args.tool));
+    }, async (args, ctx) => describeMcpTool(args.tool, await rewriteFor(ctx)));
+  };
+  // What comes before the instructions for this server's way of listing tools.
+  const introduction = mode === "named"
+    ? (shortList ? [shortListInstructions(DEFAULT_DYNAMIC_LEVEL)] : [])
+    : [dynamicInstructions(level, named.length > 0), ...(shortList ? [shortListInstructions(level)] : [])];
+  const introduced = (text: string) => [...introduction, text].join("\n\n");
+  const viewTools = new Set(viewToolsOf(named, apps));
+  const create = () => {
+    const made = createServer({ ...selected, instructions: introduced(instructions) });
+    rememberClientShowsApps(made.server, deps.clientShowsApps);
+    return made;
   };
   if (mode === "named") {
-    const created = createServer(
-      shortList
-        ? { ...selected, instructions: `${shortListInstructions(DEFAULT_DYNAMIC_LEVEL)}\n\n${instructions}` }
-        : selected,
-    );
-    registerDescribe(created.server);
+    const created = create();
+    const uploads = uploadsOf(created), rewriteFor = rewriteOf(uploads);
+    registerDescribe(created.server, rewriteFor);
     if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
     showListedTools(created.server, listed, quality, describeCall(DEFAULT_DYNAMIC_LEVEL));
     if (shortList) {
-      registerDescribeTool(created.server, [], { listed, quality });
+      registerDescribeTool(created.server, [], { listed, quality, rewriteFor });
     }
+    attachApps(created.server, created.getClient, { apps, named, dynamic: [], shortened, uploads, logger: deps.logger });
+    attachInstructions(uploads, viewTools, introduced);
     return created;
   }
 
-  const created = createServer({
-    ...selected,
-    instructions: [
-      dynamicInstructions(level, named.length > 0),
-      ...(shortList ? [shortListInstructions(level)] : []),
-      instructions,
-    ].join("\n\n"),
-  });
+  const created = create();
+  const uploads = uploadsOf(created), rewriteFor = rewriteOf(uploads);
   const entries = entriesOf(dynamic)
-    .map((e) => ({ ...e, def: withFormat(withMcpConfig(e.def, config), format) }));
-  registerDescribe(created.server);
+    .map((e) => ({ ...e, def: withFormat(withMcpConfig(withAppResult(e.def, apps), config), format) }));
+  registerDescribe(created.server, rewriteFor);
   // The listed tools are registered before the dynamic ones, which declare no output schema.
   if (outputSchemas) declareOutputSchemas(created.server, format, deps.logger);
   showListedTools(created.server, listed, quality, describeCall(level));
-  // What the apps need: how to call each served tool, and the app tools each executor runs.
-  const enabledApps = new Set(deps.mcpApps ?? []);
+  // What the apps need: how to call each tool they use, and the app tools each executor runs.
+  const enabledApps = new Set(apps);
   const routing: AppRouting = {
     calls: Object.fromEntries([
-      ...named.map((name) => [name, {}]),
-      ...entries.map((e) => [e.def.name, { via: executorName(level, e.tier), ...(level === 1 ? { single: true } : {}) }]),
+      ...listed.filter((e) => isCalledByApp(e.def, apps)).map((e) => [e.def.name, {}]),
+      ...entries.filter((e) => isCalledByApp(e.def, apps)).map((e) => [e.def.name, { via: executorName(level, e.tier), ...(level === 1 ? { single: true } : {}) }]),
     ]),
     routers: {},
   };
-  const hidden = describeHidden ? [describeMcpEntry()] : [];
+  const hidden = describeHidden ? [describeMcpEntry(rewriteFor)] : [];
   if (describeListed) routing.calls[DESCRIBE_MCP_TOOL] = {};
   for (const e of hidden) {
     routing.calls[e.def.name] = { via: executorName(level, e.tier), ...(level === 1 ? { single: true } : {}) };
@@ -235,14 +273,21 @@ export function createServerForRequest(
     if (!app || !enabledApps.has(app)) continue;
     (routing.routers[executorName(level, e.tier)] ??= {})[e.def.name] = app;
   }
+  attachApps(created.server, created.getClient, { apps, named, dynamic, shortened, routing, uploads, logger: deps.logger });
+  attachInstructions(uploads, viewTools, introduced);
   setAppRouting(created.server, routing);
   registerDynamicMode(created.server, entries, created.getClient, {
     level,
     inlineSchemas: resolved.inlineSchemas,
+    // Without apps no executor is marked.
+    calledByApp: apps.length > 0
+      ? (executor) => Object.values(routing.calls).some((how) => how.via === executor)
+      : undefined,
     appUriOf: (executor) => routing.routers[executor] ? routerUri(executor) : undefined,
     hidden,
     listed,
     quality,
+    rewriteFor,
   });
   return created;
 }

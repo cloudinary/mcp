@@ -21,6 +21,12 @@ export function withoutClientPrefix(name: string): string {
   return name.replace(/^.*__/s, "");
 }
 
+// Finds the tool a name stands for, in any style and with a client's prefix.
+export function matchTool(given: string, tools: Iterable<string>): string | undefined {
+  const keys = [given, withoutClientPrefix(given)].map(nameKey);
+  return [...tools].find((tool) => keys.includes(nameKey(tool)));
+}
+
 // Writes text as words joined with "-": "searchFolders" and "search folders" as "search-folders".
 export function wordsOf(text: string): string {
   return text.replace(/([a-z\d])([A-Z])/g, "$1-$2").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");

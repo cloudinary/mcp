@@ -1,6 +1,6 @@
 # Definition Quality Guide
 
-A client gives the model the definition of every listed tool: its name, its description and its parameters. The `core` preset alone takes about 56,000 tokens, most of it parameter descriptions. The `q_` item of a [selection](TOOL_SELECTION.md) sets how much of that the model gets.
+A client gives the model the definition of every listed tool: its name, its description and its parameters. The `core` preset alone takes about 60,000 tokens, most of it parameter descriptions. The `q_` item of a [selection](TOOL_SELECTION.md) sets how much of that the model gets.
 
 This guide explains how to choose a level, adjust it for single tools, and check the result.
 
@@ -31,11 +31,11 @@ This guide explains how to choose a level, adjust it for single tools, and check
 
 | Level | Tool description | Parameters | `core`, about |
 |---|---|---|---|
-| `q_max`, or no `q_` | Complete | All, complete | 56,000 tokens |
+| `q_max`, or no `q_` | Complete | All, complete | 60,000 tokens |
 | `q_auto:best` | First paragraph | All, each with the first sentence of its text | 32,000 |
 | `q_auto`, the same as `q_auto:good` | First paragraph | All, with a sentence only where the model writes free text | 22,000 |
-| `q_auto:eco` | First paragraph, and the names of the parameters left out | Mandatory and common ones, with text as in `good` | 11,000 |
-| `q_auto:low` | First paragraph | None | 5,000 |
+| `q_auto:eco` | First paragraph, and the names of the parameters left out | Mandatory and common ones, with text as in `good` | 12,000 |
+| `q_auto:low` | First paragraph | None | 6,000 |
 
 Token figures are for Claude, rounded, and change as tools are added.
 
@@ -92,7 +92,7 @@ What to expect:
 - **`best`** keeps an explanation for every parameter. Use it when the choice between parameters is hard.
 - **`good`** relies on the names of parameters and values. `overwrite: boolean` needs no sentence for most models. It never hides a parameter, so it is the safe first step.
 - **`eco`** is the shortest list a model can still call from. A task that needs a parameter outside the common ones takes one more call, to `describe-tool`.
-- **`low`** makes the model call `describe-tool` before almost every tool. It fits a tool that is rarely used but must stay in the list. For many such tools, dynamic mode is smaller: `/mcp/all/q_auto:low` lists every tool in about 15,000 tokens, and `/mcp/all/fl_dynamic` lists five tools in about 1,500.
+- **`low`** makes the model call `describe-tool` before almost every tool. It fits a tool that is rarely used but must stay in the list. For many such tools, dynamic mode is smaller: `/mcp/all/q_auto:low` lists every tool in about 17,000 tokens, and `/mcp/all/fl_dynamic` lists five tools in about 1,500.
 
 We ran ten read-only tasks with Claude Sonnet and Claude Haiku, three times each. All of them were answered correctly at every level down to `eco`. A typical Sonnet session took about 45,000 tokens at `max`, 28,000 at `good` and 22,000 at `eco`. These tasks did not upload, change or delete anything, and other models may behave differently, so [test your own tasks](#testing-with-your-own-tasks).
 
@@ -141,10 +141,10 @@ Add `:description` to keep the complete description and still shorten the parame
 
 | Item | `core`, about |
 |---|---|
-| `q_auto:best:description` | 38,000 tokens |
-| `q_auto:description`, the same as `q_auto:good:description` | 28,000 |
-| `q_auto:eco:description` | 18,000 |
-| `q_auto:low:description` | 12,000 |
+| `q_auto:best:description` | 40,000 tokens |
+| `q_auto:description`, the same as `q_auto:good:description` | 30,000 |
+| `q_auto:eco:description` | 19,000 |
+| `q_auto:low:description` | 13,000 |
 
 Set it only for the tools that need it. In `core`, the description of `search-assets` is much longer than any other, so this costs less than `:description` for everything:
 

@@ -13,6 +13,9 @@ bun.lock
 /bin
 /esm
 /src/mcp-server/skills-data.ts
+/src/mcp-server/apps/app-sdk-bundle.ts
+/test/browser/test-results
+/test/browser/playwright-report
 /node_modules
 .DS_Store
 *.mp4

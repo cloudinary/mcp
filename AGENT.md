@@ -17,11 +17,12 @@ Most files are regenerated. A change in the wrong place is lost, or blocks the n
 | Type check | `bunx tsc --noEmit` |
 | Lint | `npm run lint` |
 | Test | `npm test` (runs `bun test`) |
+| Test the apps in a browser | `npx playwright install chromium` once, then `npm run test:apps` (builds first) |
 | Run stdio | `node bin/mcp-server.js start` |
 | Run HTTP | `node bin/mcp-server.js serve` (port 2718) |
 | Regenerate | `speakeasy run` (normally done by the Generate workflow) |
 
-Tests run from source and need no build and no credentials. `bin/` and `esm/` are build output and are not committed.
+`bun test` runs from source and needs one build first, which writes the generated files it imports (`skills-data.ts`, `app-sdk-bundle.ts`). The browser tests run the build itself. No test needs credentials. `bin/` and `esm/` are build output and are not committed.
 
 ## Generated and hand-written code
 
@@ -35,6 +36,7 @@ Tests run from source and need no build and no credentials. `bin/` and `esm/` ar
 | `src/mcp-server/server.extensions.ts` | Hand-written: custom tools |
 | `src/mcp-server/server-info.ts` | Hand-written: title, icons, instructions |
 | `src/mcp-server/signUpload.ts` | Hand-written: upload signing |
+| `src/mcp-server/apiBase.ts` | Hand-written: the configured API address |
 | `src/mcp-server/txReference.ts` | Hand-written: takes the SDK code examples out of the page `get-tx-reference` returns |
 | `src/mcp-server/skills.ts`, `skills.json` | Hand-written: the skills served through the skills extension, and their names; the build downloads them from `cloudinary-devs/skills` |
 | `src/mcp-server/apps/` | Hand-written: MCP Apps |
@@ -98,7 +100,7 @@ request ─▶ Selection.fromRequest ─▶ resolve(catalog) ─▶ Policy.apply
 1. `Selection.fromRequest` reads the path after `/mcp`, then `?select=`, then the plain query parameters, as one list of components. Headers are parsed into a second list.
 2. `resolve` unions the URL components (the default preset if none selects tools) and intersects the result with the header components. With nothing in the URL, a header that selects tools is the selection.
 3. `Policy.apply` removes tools outside the operator's limit and filters, drops flags the limit does not name, and throws `mode_not_available` for a forbidden mode that the request asked for. A dynamic part that comes from a preset is adapted to the limit instead.
-4. `createServerForRequest` registers `named` tools normally and `dynamic` tools through `registerDynamicMode`. Both go through `withFormat`.
+4. `createServerForRequest` registers `named` tools normally and `dynamic` tools through `registerDynamicMode`. Both go through `withFormat`. A caller that builds a server for each request can pass `clientShowsApps`, as most clients say whether they show MCP Apps only in `initialize`.
 
 With no request (stdio, SSE) the base is every tool, so only the policy narrows it.
 
@@ -255,13 +257,33 @@ Add it in `parsePlain` in `selection.ts`. It is then read from both the query st
 | `test/selection/signUpload.test.ts` | Signature test vectors, serialization, credential resolution |
 | `test/selection/builder-grid.test.ts` | The builder after one click from each preset: verified, stable, short, nothing to drop; known cases |
 | `test/apps/router.test.ts` | Apps in dynamic mode: the router on each executor at every level, the call map, apps off |
+| `test/apps/attach.test.ts` | The apps' own tools, the file picker, which tools an app may call, local files in flat and wrapped arguments |
+| `test/apps/upload-routes.test.ts` | Every kind of server, sign-in, client and selection: each text names only an upload route that works there |
+| `test/apps/local-files.test.ts` | What counts as a local file, the refusals and what is said after a failed upload |
+| `test/apps/listing.test.ts` | Which tools are marked for the model only, the reply guidance |
+| `test/apps/api-address.test.ts` | Uploads, page policy and analytics on another API address |
+| `test/apps/archive-download.test.ts` | The gallery's ZIP: a signed link, or a stored ZIP that is deleted in every case |
+| `test/apps/signed-previews.test.ts` | Preview signatures, and the server instructions about views |
+| `test/apps/telemetry.test.ts` | The values that turn the usage events off |
+| `test/browser/*.pw.ts` | The built apps in a local fake chat host with mock data, and the built server over stdio and HTTP. Playwright, not `bun test`; no Cloudinary account and no request leaves the machine |
 | `test/selection/configure.test.ts` | `configure-mcp`: its presets, the configuration of each request, the app resource |
 | `test/selection/describe.test.ts` | `describe-mcp-tool`: the definition it returns, app-only visibility, run by the executors, absent from search and the catalog |
 | `test/skills/skills.test.ts` | The skills extension: list, get, file and directory reads |
 | `scripts/skills.test.mjs` | Quoting of non-string skill metadata |
 | `scripts/tools-changelog.test.mjs` | The release-notes script |
 
-CI (`.github/workflows/test.yaml`) runs the type check and the tests on every pull request and on `main`.
+CI (`.github/workflows/test.yaml`) runs the lint, the build with its type check, `bun test` and the browser tests on every pull request and on `main`. The layout snapshot in `gallery.pw.ts` is compared on macOS only: run it there after a change in the gallery's look.
+
+## MCP Apps
+
+`apps/attach.ts` connects the apps to a request's selection, and `selection/server.ts` calls it. The build bundles the apps' client SDK into `apps/app-sdk-bundle.ts` (`scripts/build-app-sdk.mjs`), which git ignores.
+
+- An app is a page in a template literal: no backticks or `${` in its script, and backslashes are doubled.
+- A tool that only an app calls is registered in `attachApps`, never in the catalog, so no selection names it and no executor runs it. `app-only-guard.ts` refuses it to a client that says it shows no apps; over stateless HTTP an older client does not say, and is let through. Register it only when the tool it serves is in the selection, so it stays within the policy.
+- Every other listed tool is marked for the model only, unless an app calls it (`isCalledByApp`), and so is a dynamic executor that runs no such tool. With the apps off nothing is marked.
+- Every text about a file on the user's device comes from `localFileText` in `upload-routes.ts`, which names only what works for that request. Never write such advice in a tool's description.
+- The analytics events carry fixed names and buckets only. Never add an asset name, URL, search text or error message to one.
+- Text from the account is data: an app that hands it to the model says so in the message.
 
 ## `sign-upload`
 

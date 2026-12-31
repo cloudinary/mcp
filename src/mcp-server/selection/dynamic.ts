@@ -2,7 +2,7 @@
  * Dynamic mode: tools are found, described and executed through a few fixed tools.
  */
 
-import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import type { CallToolResult, McpServer, ServerContext } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import type { CloudinaryCore } from "../../core.js";
 import { type MCPServerContext, mcpServerContext } from "../shared.js";
@@ -18,13 +18,28 @@ export type DynamicOptions = {
   inlineSchemas?: InlineSchemas | undefined;
   // The app resource of an executor, when it can run a tool with an app.
   appUriOf?: (executor: string) => string | undefined;
+  // True when an app runs a tool through the executor.
+  calledByApp?: ((executor: string) => boolean) | undefined;
   // Tools the executors run that search and describe leave out.
   hidden?: CatalogEntry[];
   // Tools in the tool list, which describe also covers.
   listed?: CatalogEntry[];
   // How much of each definition is shown; in full when a tool is absent.
   quality?: Record<string, ToolQuality> | undefined;
+  // What a request changes in the definitions it is shown.
+  rewriteFor?: RewriteFor | undefined;
 };
+
+// Definitions are shared between requests, so a rewrite returns a copy.
+export type Rewrite = {
+  // False for a tool that does not work on this connection: it is neither found nor described.
+  shown: (tool: string) => boolean;
+  definition: <D extends { description: string; inputSchema: JsonSchema | null }>(tool: string, definition: D) => D;
+  parameter: (tool: string, schema: JsonSchema) => JsonSchema;
+};
+export type RewriteFor = (ctx: Pick<ServerContext, "mcpReq">) => Promise<Rewrite>;
+
+const AS_IS: Rewrite = { shown: () => true, definition: (_tool, definition) => definition, parameter: (_tool, schema) => schema };
 
 const SEARCH_TOOL = "search-tools";
 const DESCRIBE_TOOL = "describe-tool";
@@ -239,9 +254,11 @@ function searchTools(
   executorOf: (entry: CatalogEntry) => string,
   inlineSchemas: InlineSchemas | undefined,
   quality: DynamicOptions["quality"],
+  rewrite: Rewrite,
 ): CallToolResult {
   const inlineHits = inlineSchemas === "all" ? Infinity : inlineSchemas ?? 0;
   const found = entries
+    .filter((entry) => rewrite.shown(entry.def.name))
     .map((entry) => ({ entry, score: matchScore(entry, terms) }))
     .filter(({ score }) => terms.length === 0 || score > 0)
     .sort((a, b) => b.score - a.score)
@@ -249,13 +266,13 @@ function searchTools(
       const { name, description } = entry.def;
       // A schema is large, so a listing without terms carries none.
       const inline = terms.length > 0 && rank < inlineHits
-        ? definitionOf(entry, describedQuality(qualityFor(quality, name)))
+        ? rewrite.definition(name, definitionOf(entry, describedQuality(qualityFor(quality, name))))
         : undefined;
       return {
         name,
         // With a schema, the description also says which parameters exclude each other.
         description: inline
-          ? (quality?.[name] ? inline : definitionOf(entry, { level: "good" })).description
+          ? (quality?.[name] ? inline : rewrite.definition(name, definitionOf(entry, { level: "good" }))).description
           : summary(description),
         module: entry.subModules[0],
         execute_with: executorOf(entry),
@@ -318,7 +335,7 @@ function mergeRequests(requests: DescribeRequest[], options: DescribeOptions) {
 }
 
 // Returns the named parameters of a tool by path, and the names it does not have.
-function pickParameters(entry: CatalogEntry, names: Set<string>, level: Level) {
+function pickParameters(entry: CatalogEntry, names: Set<string>, level: Level, rewrite: Rewrite) {
   const all = parametersOf(entry);
   const found: Record<string, JsonSchema> = {};
   const unknown: string[] = [];
@@ -326,7 +343,7 @@ function pickParameters(entry: CatalogEntry, names: Set<string>, level: Level) {
     const matches = findParameters(all, name);
     if (matches.length === 0) unknown.push(name);
     for (const match of matches) {
-      found[match.path] = parameterSchemaOf(entry.def.name, match, level);
+      found[match.path] = rewrite.parameter(entry.def.name, parameterSchemaOf(entry.def.name, match, level));
     }
   }
   return { found, unknown, valid: [...new Set(all.map((p) => p.name))] };
@@ -336,6 +353,7 @@ function pickParameters(entry: CatalogEntry, names: Set<string>, level: Level) {
 function describeTools(
   requests: DescribeRequest[],
   options: DescribeOptions,
+  rewrite: Rewrite,
 ): CallToolResult {
   const { dynamic, listed, executorOf } = options;
   const described: unknown[] = [];
@@ -343,17 +361,17 @@ function describeTools(
   const problems: string[] = [];
   for (const { name, quality, parameters } of mergeRequests(requests, options)) {
     const entry = dynamic.get(name) ?? listed.get(name);
-    if (!entry) {
+    if (!entry || !rewrite.shown(name)) {
       unknownTools.push(name);
       continue;
     }
     const call = dynamic.has(name) ? { execute_with: executorOf(entry) } : { call: "directly" };
     if (!parameters) {
-      const { description, inputSchema } = definitionOf(entry, quality);
+      const { description, inputSchema } = rewrite.definition(name, definitionOf(entry, quality));
       described.push({ name, description, ...call, input_schema: inputSchema });
       continue;
     }
-    const { found, unknown, valid } = pickParameters(entry, parameters, levelOf(quality.level));
+    const { found, unknown, valid } = pickParameters(entry, parameters, levelOf(quality.level), rewrite);
     if (unknown.length > 0) {
       problems.push(
         `Unknown parameters of ${name}: ${unknown.join(", ")}. Valid parameters: ${valid.join(", ") || "none"}`,
@@ -384,7 +402,7 @@ const byName = (entries: CatalogEntry[]) => new Map(entries.map((e) => [e.def.na
 export function registerDescribeTool(
   server: McpServer,
   entries: CatalogEntry[],
-  { listed = [], quality }: Pick<DynamicOptions, "listed" | "quality">,
+  { listed = [], quality, rewriteFor }: Pick<DynamicOptions, "listed" | "quality" | "rewriteFor">,
   executorOf: (entry: CatalogEntry) => string = () => "",
 ): void {
   const options = { dynamic: byName(entries), listed: byName(listed), executorOf, quality };
@@ -392,7 +410,7 @@ export function registerDescribeTool(
     description: entries.length > 0 ? DESCRIBE_DESCRIPTION : DESCRIBE_LISTED_DESCRIPTION,
     inputSchema: z.object({ tools: describedTools }),
     annotations: { title: "Describe Tool", ...READ_ONLY_HINTS },
-  }, async (args) => describeTools(args.tools, options));
+  }, async (args, ctx) => describeTools(args.tools, options, await rewriteFor?.(ctx) ?? AS_IS));
 }
 
 // Hints for an executor that can run any of the entries.
@@ -425,11 +443,14 @@ export function registerDynamicMode(
   getSDK: () => CloudinaryCore,
   options: DynamicOptions,
 ): void {
-  const { level, inlineSchemas, appUriOf, hidden = [], quality } = options;
+  const { level, inlineSchemas, appUriOf, calledByApp, hidden = [], quality, rewriteFor } = options;
   const runnable = byName([...entries, ...hidden]);
   const appMeta = (executor: string) => {
     const resourceUri = appUriOf?.(executor);
-    return resourceUri ? { _meta: { ui: { resourceUri } } } : {};
+    // An executor no app needs is for the model only, so a host refuses it to an app.
+    const visibility = calledByApp && !calledByApp(executor) ? { visibility: ["model"] } : {};
+    const ui = { ...(resourceUri ? { resourceUri } : {}), ...visibility };
+    return Object.keys(ui).length > 0 ? { _meta: { ui } } : {};
   };
 
   if (level === 1) {
@@ -444,8 +465,8 @@ export function registerDynamicMode(
     description: `${SEARCH_DESCRIPTION} Groups: ${groupList(entries)}.${inlineNote(inlineSchemas)}`,
     inputSchema: z.object({ search_terms: searchTerms }),
     annotations: { title: "Search Tools", ...READ_ONLY_HINTS },
-  }, async (args) =>
-    searchTools(entries, args.search_terms ?? [], executorOf, inlineSchemas, quality));
+  }, async (args, ctx) =>
+    searchTools(entries, args.search_terms ?? [], executorOf, inlineSchemas, quality, await rewriteFor?.(ctx) ?? AS_IS));
 
   registerDescribeTool(server, entries, options, executorOf);
 
@@ -501,8 +522,8 @@ function registerSingleTool(
   entries: CatalogEntry[],
   runnable: Map<string, CatalogEntry>,
   getSDK: () => CloudinaryCore,
-  { inlineSchemas, listed = [], quality }: DynamicOptions,
-  appMeta: { _meta?: { ui: { resourceUri: string } } },
+  { inlineSchemas, listed = [], quality, rewriteFor }: DynamicOptions,
+  appMeta: { _meta?: { ui: { resourceUri?: string; visibility?: string[] } } },
 ): void {
   const executorOf = () => SINGLE_TOOL;
   const describeOptions = { dynamic: byName(entries), listed: byName(listed), executorOf, quality };
@@ -529,11 +550,12 @@ function registerSingleTool(
         executorOf,
         inlineSchemas,
         quality,
+        await rewriteFor?.(ctx) ?? AS_IS,
       );
     }
     if (args.action === "describe") {
       return args.tools?.length
-        ? describeTools(args.tools, describeOptions)
+        ? describeTools(args.tools, describeOptions, await rewriteFor?.(ctx) ?? AS_IS)
         : errorResult('Action "describe" needs tools.');
     }
     return args.name

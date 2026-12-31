@@ -40,6 +40,7 @@ const CUSTOM_OUTPUT_SCHEMAS: Record<string, OutputJsonSchema> = {
         },
         api_key: { type: "string" },
         signature: { type: "string" },
+        base_url: { type: "string", description: "Address of the API to upload to." },
         host: { type: "string", description: "Upload API hostname." },
         cloud_name: { type: "string" },
       },
